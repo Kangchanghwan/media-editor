@@ -1,15 +1,16 @@
 import { BridgeError, type ExportResult } from '../lib/bridge'
 import { h, fmtBytes } from '../lib/dom'
 import { t } from '../lib/i18n'
-import { clampTrim, computeVideoBitrate, fitSize, fmtTime, needsBitrateCap } from '../lib/videoMath'
+import { clampTrim, computeVideoBitrate, dragHandle, estimateBytes, fitSize, fmtTime, needsBitrateCap, timeToFrac } from '../lib/videoMath'
+import { icon } from '../ui/icons'
+import { chip, primaryButton, progressBlock, section, segment } from '../ui/widgets'
 import { targetBytes } from '../lib/fit'
 import type { Tool, ToolFactory } from './types'
 
 type Fmt = 'mp4' | 'webm'
-type TabId = 'format' | 'trim' | 'shrink'
 
 const factory: ToolFactory = (host) => {
-  const { root, params } = host
+  const { root, params, shell } = host
   const note = (msg: string) => root.replaceChildren(h('div', { class: 'center' }, msg))
 
   if (params.device === 'phone') {
@@ -28,7 +29,6 @@ const factory: ToolFactory = (host) => {
   let vw = 0, vh = 0
   let hasAudio = false
   let fmt: Fmt = 'mp4'
-  let tab: TabId = 'format'
   let start = 0, end = 0
   let targetMB: number | null = null // null = 원본
   let customOn = false
@@ -37,59 +37,152 @@ const factory: ToolFactory = (host) => {
   let dirty = false
   let running: { cancel(): Promise<void> } | null = null
   let cancelled = false
+  let alive = true
+  let prog: ReturnType<typeof progressBlock> | null = null
+  let status = ''
 
-  const video = h('video', { controls: true, style: 'max-width:100%;max-height:100%' }) as HTMLVideoElement
-  const preview = h('div', { class: 'preview' }, video)
-  const tabsEl = h('div', { class: 'tabs', role: 'tablist' })
-  const panel = h('div', { class: 'panel' })
-  const info = h('div', { class: 'info' })
-  const bar = h('div', { class: 'progressbar', hidden: true }, h('i'))
-  const status = h('div', { class: 'muted' })
+  // ---- 캔버스: 미리보기
+  const video = h('video', { playsinline: true, preload: 'metadata' }) as HTMLVideoElement
+  const playBtn = h('button', { class: 'vplay', 'aria-label': t('vPlay') }, icon('play', 26)) as HTMLButtonElement
+  const timeEl = h('span', { class: 'vtime' }, '0:00.0 / 0:00.0')
+  const vid = h('div', { class: 'vid' }, video, playBtn, timeEl)
+  function paintPlay() {
+    const playing = !video.paused && !video.ended
+    playBtn.replaceChildren(icon(playing ? 'pause' : 'play', 26))
+    playBtn.setAttribute('aria-label', playing ? t('vPause') : t('vPlay'))
+    playBtn.style.opacity = playing ? '0.0' : '1'
+  }
+  playBtn.addEventListener('click', () => {
+    if (video.paused) { if (video.currentTime < start || video.currentTime >= end - 0.05) video.currentTime = start; void video.play() } else video.pause()
+  })
+  vid.addEventListener('click', (e) => { if (e.target === video) playBtn.click() })
+  video.addEventListener('play', () => { paintPlay(); tick() })
+  video.addEventListener('pause', paintPlay)
+
+  // ---- 타임라인
+  const film = h('div', { class: 'film' })
+  const dimL = h('div', { class: 'dim' })
+  const dimR = h('div', { class: 'dim' })
+  const hStart = h('div', { class: 'trim', role: 'slider', 'aria-label': t('vStart'), tabindex: '0' })
+  const hEnd = h('div', { class: 'trim', role: 'slider', 'aria-label': t('vEnd'), tabindex: '0' })
+  const head = h('div', { class: 'head' })
+  const line = h('div', { class: 'timeline' }, film, dimL, dimR, hStart, hEnd, head)
+  const timesEl = h('div', { class: 'times' })
+  function paintTimeline() {
+    const fs = timeToFrac(start, duration) * 100, fe = timeToFrac(end, duration) * 100
+    hStart.style.left = fs + '%'; hEnd.style.left = fe + '%'
+    dimL.style.left = '0'; dimL.style.width = fs + '%'
+    dimR.style.left = fe + '%'; dimR.style.width = 100 - fe + '%'
+    paintHead()
+  }
+  function paintHead() {
+    head.style.left = timeToFrac(video.currentTime || 0, duration) * 100 + '%'
+    timeEl.textContent = `${fmtTime(video.currentTime || 0)} / ${fmtTime(duration)}`
+  }
+  function tick() {
+    paintHead()
+    if (!video.paused && video.currentTime >= end) { video.pause(); video.currentTime = end; paintHead() }
+    if (!video.paused && alive) requestAnimationFrame(tick)
+  }
+  video.addEventListener('timeupdate', paintHead)
+  let dragWho: 'start' | 'end' | 'seek' | null = null
+  const timeAt = (e: PointerEvent) => { const r = line.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / (r.width || 1))) * duration }
+  function setTrim(c: { start: number; end: number }, seekTo?: number) {
+    start = c.start; end = c.end
+    if (seekTo != null) video.currentTime = seekTo
+    markDirty(); paintTimeline(); renderTimes(); renderPanel()
+  }
+  line.addEventListener('pointerdown', (e) => {
+    line.setPointerCapture(e.pointerId)
+    const target = e.target as HTMLElement
+    dragWho = target === hStart ? 'start' : target === hEnd ? 'end' : 'seek'
+    if (dragWho === 'seek') { video.currentTime = timeAt(e); paintHead() }
+  })
+  line.addEventListener('pointermove', (e) => {
+    if (!dragWho) return
+    const tm = timeAt(e)
+    if (dragWho === 'seek') { video.currentTime = tm; paintHead(); return }
+    const c = dragHandle(dragWho, tm, start, end, duration)
+    setTrim(c, dragWho === 'start' ? c.start : c.end)
+  })
+  const stopDrag = () => { dragWho = null }
+  line.addEventListener('pointerup', stopDrag)
+  line.addEventListener('pointercancel', stopDrag)
+  for (const [el, who] of [[hStart, 'start'], [hEnd, 'end']] as const) {
+    el.addEventListener('keydown', (e) => {
+      const d = e.key === 'ArrowLeft' ? -0.1 : e.key === 'ArrowRight' ? 0.1 : 0
+      if (!d) return
+      e.preventDefault()
+      const c = dragHandle(who, (who === 'start' ? start : end) + d, start, end, duration)
+      setTrim(c, who === 'start' ? c.start : c.end)
+    })
+  }
+  function timeField(label: string, value: number, on: (n: number) => void) {
+    const btn = h('button', { class: 'text-btn', 'aria-label': label, title: label, onclick: () => {
+      const inp = h('input', { type: 'number', step: '0.1', min: '0', max: String(duration), value: value.toFixed(1), 'aria-label': label }) as HTMLInputElement
+      const done = () => { const v = parseFloat(inp.value); if (Number.isFinite(v)) on(v); else renderTimes() }
+      inp.addEventListener('change', done)
+      inp.addEventListener('blur', done)
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur() })
+      btn.replaceWith(inp); inp.focus(); inp.select()
+    } }, fmtTime(value))
+    return btn
+  }
+  function renderTimes() {
+    timesEl.replaceChildren(
+      timeField(t('vStart'), start, (n) => setTrim(clampTrim(n, end, duration), clampTrim(n, end, duration).start)),
+      h('span', { class: 'muted' }, fmtTime(end - start)),
+      timeField(t('vEnd'), end, (n) => setTrim(clampTrim(start, n, duration), clampTrim(start, n, duration).end)),
+    )
+  }
+  async function makeFilm() {
+    film.replaceChildren()
+    const N = 10
+    const tv = h('video', { muted: true, preload: 'auto', src: url }) as HTMLVideoElement
+    await new Promise<void>((res) => { tv.addEventListener('loadeddata', () => res(), { once: true }); tv.addEventListener('error', () => res(), { once: true }) })
+    const w = 96, hh = Math.max(1, Math.round(w * (vh / (vw || 1))))
+    for (let i = 0; i < N && alive; i++) {
+      const c = document.createElement('canvas'); c.width = w; c.height = hh
+      film.append(c)
+      await new Promise<void>((res) => { tv.addEventListener('seeked', () => res(), { once: true }); tv.currentTime = ((i + 0.5) / N) * duration })
+      try { c.getContext('2d')!.drawImage(tv, 0, 0, w, hh) } catch { /* 썸네일만 비운다 */ }
+    }
+    tv.removeAttribute('src'); tv.load()
+  }
 
   function markDirty() { dirty = true; host.notifyDirty(true); result = null }
 
-  const TABS: [TabId, string][] = [['format', t('tabVideoFormat')], ['trim', t('tabVideoTrim')], ['shrink', t('tabVideoShrink')]]
-  function renderTabs() {
-    tabsEl.replaceChildren(...TABS.map(([id, l]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(tab === id), onclick: () => { tab = id; renderTabs(); renderPanel() } }, l)))
-  }
-
-  const chip = (label: string, on: boolean, fn: () => void) => h('button', { class: 'chip', 'aria-pressed': String(on), onclick: fn }, label)
-
+  // ---- 패널
+  const SIZES: { label: string; mb: number | null | 'custom' }[] = [
+    { label: t('vQualityOrig'), mb: null }, { label: t('chipMB', { n: 25 }), mb: 25 }, { label: t('chipMB', { n: 10 }), mb: 10 }, { label: t('chipCustom'), mb: 'custom' },
+  ]
   function renderPanel() {
-    const body: Node[] = []
-    if (tab === 'format') {
-      body.push(h('div', { class: 'row' }, h('span', { class: 'muted' }, t('vFormat')), chip('MP4', fmt === 'mp4', () => { fmt = 'mp4'; markDirty(); renderPanel() }), chip('WebM', fmt === 'webm', () => { fmt = 'webm'; markDirty(); renderPanel() })))
-    } else if (tab === 'trim') {
-      const num = (v: number, on: (n: number) => void) => h('input', { type: 'number', step: '0.1', min: '0', max: String(duration), value: String(v), style: 'width:90px', onchange: (e: Event) => on(parseFloat((e.target as HTMLInputElement).value)) })
-      const range = (v: number, on: (n: number) => void) => h('input', { type: 'range', min: '0', max: String(duration), step: '0.1', value: String(v), style: 'flex:1;min-width:120px', oninput: (e: Event) => on(parseFloat((e.target as HTMLInputElement).value)) })
-      const set = (s: number, e: number, seek?: number) => { const c = clampTrim(s, e, duration); start = c.start; end = c.end; if (seek != null) video.currentTime = seek === 0 ? start : end; markDirty(); renderPanel() }
-      body.push(
-        h('div', { class: 'row' }, h('span', { class: 'muted' }, t('vStart')), range(start, (n) => set(n, end, 0)), num(start, (n) => set(n, end, 0)), t('vSeconds')),
-        h('div', { class: 'row' }, h('span', { class: 'muted' }, t('vEnd')), range(end, (n) => set(start, n, 1)), num(end, (n) => set(start, n, 1)), t('vSeconds')),
-        h('div', { class: 'muted' }, `${fmtTime(start)} – ${fmtTime(end)} (${fmtTime(end - start)})`),
-      )
-    } else {
-      const custom = h('input', { type: 'number', min: '1', step: '1', placeholder: 'MB', style: 'width:90px', hidden: !customOn, value: targetMB && customOn ? String(targetMB) : '', oninput: (e: Event) => { const v = parseFloat((e.target as HTMLInputElement).value); if (v > 0) { targetMB = v; markDirty() } } })
-      body.push(
-        h('div', { class: 'row' }, h('span', { class: 'muted' }, t('vTarget')),
-          chip(t('vQualityOrig'), !customOn && targetMB == null, () => { customOn = false; targetMB = null; markDirty(); renderPanel() }),
-          chip(t('chipMB', { n: 25 }), !customOn && targetMB === 25, () => { customOn = false; targetMB = 25; markDirty(); renderPanel() }),
-          chip(t('chipMB', { n: 10 }), !customOn && targetMB === 10, () => { customOn = false; targetMB = 10; markDirty(); renderPanel() }),
-          chip(t('chipCustom'), customOn, () => { customOn = true; renderPanel() }), custom),
-        h('div', { class: 'row' }, h('span', { class: 'muted' }, t('vQuality')),
-          chip(t('vQualityOrig'), maxShort == null, () => { maxShort = null; markDirty(); renderPanel() }),
-          chip('1080p', maxShort === 1080, () => { maxShort = 1080; markDirty(); renderPanel() }),
-          chip('720p', maxShort === 720, () => { maxShort = 720; markDirty(); renderPanel() })),
-      )
-    }
-    const run = h('button', { class: 'primary', disabled: !!running, onclick: () => void convert().catch(() => {}) }, t('vRun'))
-    const cancel = h('button', { hidden: !running, onclick: () => { cancelled = true; void running?.cancel() } }, t('cancel'))
-    panel.replaceChildren(...body, h('div', { class: 'row' }, run, cancel), bar, status)
-    updateInfo()
+    if (!alive) return
+    const custom = h('input', { type: 'number', min: '1', step: '1', placeholder: 'MB', style: 'width:100px', value: targetMB && customOn ? String(targetMB) : '', oninput: (e: Event) => { const v = parseFloat((e.target as HTMLInputElement).value); if (v > 0) { targetMB = v; markDirty(); renderSummary() } } }) as HTMLInputElement
+    const busyNow = !!running
+    shell.panel.replaceChildren(
+      section(t('vFormat'), segment<Fmt>([['mp4', 'MP4'], ['webm', 'WebM']], fmt, (f) => { fmt = f; markDirty(); renderPanel() })),
+      section(t('vTarget'),
+        h('div', { class: 'chips' }, ...SIZES.map((s) => chip(s.label, s.mb === 'custom' ? customOn : !customOn && targetMB === s.mb, () => {
+          if (s.mb === 'custom') { customOn = true; renderPanel(); (shell.panel.querySelector('input[type=number]') as HTMLInputElement | null)?.focus(); return }
+          customOn = false; targetMB = s.mb; markDirty(); renderPanel()
+        }, busyNow))),
+        customOn ? custom : null),
+      section(t('vQuality'), h('div', { class: 'chips' },
+        chip(t('vQualityOrig'), maxShort == null, () => { maxShort = null; markDirty(); renderPanel() }, busyNow),
+        chip('1080p', maxShort === 1080, () => { maxShort = 1080; markDirty(); renderPanel() }, busyNow),
+        chip('720p', maxShort === 720, () => { maxShort = 720; markDirty(); renderPanel() }, busyNow))),
+      ...(status ? [h('div', { class: 'muted' }, status)] : []),
+    )
+    renderSummary()
+    if (running) { prog ??= progressBlock(() => { cancelled = true; void running?.cancel() }); shell.setPrimary(prog.el) }
+    else { prog = null; shell.setPrimary(primaryButton(t('vMake'), () => void convert().catch(() => {}))) }
   }
-
-  function updateInfo() {
-    info.replaceChildren(h('span', {}, `${t('original')} ${vw}×${vh} · ${fmtTime(duration)} · ${file ? fmtBytes(file.size) : ''}`), result ? h('span', {}, `${t('resultEstimate')}: ${fmtBytes(result.bytes.byteLength)}`) : '')
+  function renderSummary() {
+    if (!file) return
+    const len = fmtTime(end - start)
+    if (result) shell.setSummary(t('vSummaryExact', { len, size: fmtBytes(result.bytes.byteLength) }), null)
+    else shell.setSummary(t('vSummary', { len, size: fmtBytes(estimateBytes(file.size, duration, end - start, targetMB != null ? targetBytes(targetMB) : null)) }), null)
   }
 
   async function convert(): Promise<void> {
@@ -115,27 +208,27 @@ const factory: ToolFactory = (host) => {
       })
       if (!conversion.isValid || !conversion.utilizedTracks.some((tr: any) => tr.isVideoTrack?.() ?? true)) throw new BridgeError('UNSUPPORTED_CODEC', t('vCodecUnsupported'))
       running = conversion
+      status = ''
       renderPanel()
-      bar.hidden = false
+      shell.busy(true)
       conversion.onProgress = (p: number) => {
         const pct = Math.round(p * 100)
-        ;(bar.firstElementChild as HTMLElement).style.width = pct + '%'
+        prog?.set(pct)
         host.progress(pct, t('working'))
       }
-      status.textContent = t('working')
       await conversion.execute()
       const buf = (output.target as any).buffer as ArrayBuffer | null
       if (!buf) throw new BridgeError('ENCODE_FAILED', 'no output')
       result = { bytes: buf, fmt }
-      status.textContent = `${t('vDone')} · ${fmtBytes(buf.byteLength)}`
+      status = t('vDone')
       host.toast(t('vDone'))
     } catch (e: any) {
-      if (cancelled || e?.name === 'ConversionCanceledError') { status.textContent = t('cancelled'); throw new BridgeError('CANCELLED', t('cancelled')) }
-      status.textContent = String(e?.message || e)
+      if (cancelled || e?.name === 'ConversionCanceledError') { status = t('cancelled'); throw new BridgeError('CANCELLED', t('cancelled')) }
+      status = String(e?.message || e)
       throw e instanceof BridgeError ? e : new BridgeError('CONVERT_FAILED', String(e?.message || e))
     } finally {
       running = null
-      bar.hidden = true
+      shell.busy(false)
       host.progress(null, '')
       input.dispose()
       renderPanel()
@@ -164,8 +257,16 @@ const factory: ToolFactory = (host) => {
       start = 0; end = +duration.toFixed(2)
       fmt = 'mp4'
       result = null; dirty = false
-      root.replaceChildren(tabsEl, h('div', { class: 'stage' }, preview, panel, info))
-      renderTabs(); renderPanel()
+      shell.stage.replaceChildren(vid)
+      shell.setItems([], () => {})
+      shell.setFile(name, `${vw}×${vh} · ${fmtTime(duration)} · ${fmtBytes(file.size)}`)
+      shell.setTitle(t('videoTitle'))
+      shell.setZoomTarget(vid, vw, vh)
+      shell.zoomEnabled(true)
+      shell.strip.hidden = false
+      shell.strip.replaceChildren(line, timesEl)
+      paintTimeline(); renderTimes(); renderPanel(); paintPlay()
+      void makeFilm()
     },
     async export(): Promise<ExportResult> {
       if (!file) throw new BridgeError('NOT_OPENED', 'no video opened')
@@ -176,7 +277,7 @@ const factory: ToolFactory = (host) => {
     },
     isDirty: () => dirty,
     markSaved() { dirty = false },
-    dispose() { if (url) URL.revokeObjectURL(url); void running?.cancel() },
+    dispose() { alive = false; video.pause(); if (url) URL.revokeObjectURL(url); void running?.cancel() },
   }
   return tool
 }

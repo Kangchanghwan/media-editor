@@ -40,3 +40,17 @@ export function fmtTime(sec: number): string {
   const m = Math.floor(s / 60)
   return `${m}:${(s - m * 60).toFixed(1).padStart(4, '0')}`
 }
+
+export const timeToFrac = (time: number, duration: number) => (duration > 0 ? Math.min(1, Math.max(0, time / duration)) : 0)
+
+/** 타임라인에서 트림 핸들을 끌었을 때의 새 구간 (최소 0.1초 간격) */
+export function dragHandle(which: 'start' | 'end', time: number, start: number, end: number, duration: number): { start: number; end: number } {
+  const tm = Math.min(duration, Math.max(0, time))
+  return which === 'start' ? clampTrim(Math.min(tm, end - 0.1), end, duration) : clampTrim(start, Math.max(tm, start + 0.1), duration)
+}
+
+/** 결과 크기 어림: 자른 길이만큼 줄고, 목표 크기가 있으면 그 이하 */
+export function estimateBytes(originalBytes: number, fullDuration: number, trimmed: number, targetBytes: number | null): number {
+  const est = originalBytes * Math.min(1, trimmed / Math.max(0.1, fullDuration))
+  return Math.round(targetBytes != null && est > targetBytes ? targetBytes : est)
+}

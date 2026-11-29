@@ -46,3 +46,18 @@ describe('영상 크기·자르기', () => {
   })
   it('fmtTime', () => { expect(fmtTime(75.34)).toBe('1:15.3'); expect(fmtTime(5)).toBe('0:05.0') })
 })
+
+import { dragHandle, estimateBytes, timeToFrac } from '../src/lib/videoMath'
+describe('타임라인 계산', () => {
+  it('핸들은 서로 0.1초 안으로 들어오지 못한다', () => {
+    expect(dragHandle('start', 9.99, 2, 10, 20)).toEqual({ start: 9.9, end: 10 })
+    expect(dragHandle('end', 1, 2, 10, 20).end).toBeCloseTo(2.1, 5)
+    expect(dragHandle('end', 99, 2, 10, 20).end).toBe(20)
+  })
+  it('시간을 0..1 로', () => { expect(timeToFrac(5, 20)).toBe(0.25); expect(timeToFrac(5, 0)).toBe(0) })
+  it('크기 어림', () => {
+    expect(estimateBytes(100, 10, 5, null)).toBe(50)
+    expect(estimateBytes(100, 10, 5, 30)).toBe(30)
+    expect(estimateBytes(100, 10, 5, 80)).toBe(50)
+  })
+})
