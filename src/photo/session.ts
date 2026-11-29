@@ -1,6 +1,8 @@
 import { BridgeError, type ExportResult } from '../lib/bridge'
 import { t } from '../lib/i18n'
 import { EXT, MIME, sniffImage, type ImgKind } from '../lib/sniff'
+import type { Encoded } from './encode'
+import { DEFAULT_OUTPUT, isDefaultOutput, type OutputSettings } from './settings'
 
 const MAX_UNDO = 4
 
@@ -46,8 +48,24 @@ export class PhotoSession {
   get height() { return this.canvas.height }
   get ctx() { return this.canvas.getContext('2d', { willReadFrequently: true })! }
   get canUndo() { return this.history.length > 0 }
-  get dirty() { return this.pixelsEdited || this.bytesChanged }
+  get dirty() { return this.pixelsEdited || this.bytesChanged || !isDefaultOutput(this.output) }
   bytesChanged = false
+  output: OutputSettings = { ...DEFAULT_OUTPUT }
+  /** 편집 버전: 픽셀이 바뀔 때마다 증가 (추정 캐시 무효화용) */
+  version = 0
+  private cache: { key: string; enc: Encoded } | null = null
+
+  setOutput(patch: Partial<OutputSettings>) { this.output = { ...this.output, ...patch }; this.changed() }
+
+  /** 현재 설정으로 인코딩한 결과 (같은 상태면 캐시) */
+  async encode(): Promise<Encoded> {
+    const key = JSON.stringify([this.version, this.output])
+    if (this.cache?.key === key) return this.cache.enc
+    const { encodeCanvas } = await import('./encode')
+    const enc = await encodeCanvas(this.canvas, this.kind, this.output)
+    this.cache = { key, enc }
+    return enc
+  }
 
   onChange(fn: () => void) { this.listeners.add(fn); return () => this.listeners.delete(fn) }
   changed() { this.listeners.forEach((f) => f()) }
@@ -63,6 +81,7 @@ export class PhotoSession {
     this.snapshot()
     fn(this.ctx)
     this.pixelsEdited = true
+    this.version++
     this.changed()
   }
 
@@ -74,6 +93,7 @@ export class PhotoSession {
       this.canvas.height = img.height
     }
     this.ctx.putImageData(img, 0, 0)
+    this.version++
     if (this.history.length === 0) this.pixelsEdited = false
     this.changed()
     return true
@@ -82,15 +102,11 @@ export class PhotoSession {
   /** 아직 아무 처리도 안 했으면 원본(또는 바이트 수준 가공본) 그대로, 아니면 canvas 를 인코딩해서 돌려준다 */
   async export(): Promise<ExportResult> {
     const base = this.name.replace(/\.[^.]+$/, '') || 'photo'
-    if (!this.pixelsEdited) {
+    if (!this.pixelsEdited && isDefaultOutput(this.output)) {
       const copy = this.bytes.slice().buffer
       return { bytes: copy, ext: EXT[this.kind], mime: MIME[this.kind], name: `${base}.${EXT[this.kind]}` }
     }
-    const png = this.kind === 'png'
-    const blob: Blob = await new Promise((res, rej) =>
-      this.canvas.toBlob((b) => (b ? res(b) : rej(new BridgeError('ENCODE_FAILED', 'encode failed'))), png ? 'image/png' : 'image/jpeg', 0.92),
-    )
-    const ext = png ? 'png' : 'jpg'
-    return { bytes: await blob.arrayBuffer(), ext, mime: png ? 'image/png' : 'image/jpeg', name: `${base}.${ext}` }
+    const enc = await this.encode()
+    return { bytes: enc.bytes.slice(0), ext: enc.ext, mime: enc.mime, name: `${base}.${enc.ext}` }
   }
 }
