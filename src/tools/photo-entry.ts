@@ -3,7 +3,7 @@ import factory, { registerTab } from './photo'
 
 registerTab({ id: 'resize', label: 'tabResize', icon: 'resize', pcOnly: false, load: () => import('../tabs/resize') })
 registerTab({ id: 'meta', label: 'tabMeta', icon: 'pin', pcOnly: false, load: () => import('../tabs/meta') })
-registerTab({ id: 'face', label: 'tabFace', icon: 'face', pcOnly: false, load: () => import('../tabs/face') })
+registerTab({ id: 'face', label: 'tabMosaic', icon: 'mosaic', pcOnly: false, load: () => import('../tabs/mosaic') })
 registerTab({ id: 'text', label: 'tabText', icon: 'text', pcOnly: true, load: () => import('../tabs/text') })
 registerTab({ id: 'pdf', label: 'tabPdf', icon: 'doc', pcOnly: true, load: () => import('../tabs/pdf') })
 

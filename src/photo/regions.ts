@@ -3,7 +3,7 @@ import { pick, selectInRect, setAll, toggleOne } from '../lib/sel'
 import { icon } from '../ui/icons'
 import type { Rect } from './effects'
 
-export interface Box extends Rect { id: number; on: boolean; label?: string; num?: number; group?: number }
+export interface Box extends Rect { id: number; on: boolean; label?: string; num?: number; group?: number; quiet?: boolean }
 /** toggle: 얼굴처럼 누르면 선택/해제, words: 글자처럼 끌어서 범위 선택 */
 export type LayerMode = 'toggle' | 'words'
 
@@ -52,6 +52,15 @@ export class RegionLayer {
   toggle(id: number) { this.boxes = toggleOne(this.boxes, id); this.render(); this.emit() }
   /** 같은 줄(group)의 박스를 한꺼번에 선택/해제 */
   setLineOn(group: number, on: boolean) { this.boxes = this.boxes.map((b) => (b.group === group ? { ...b, on } : b)); this.render(); this.emit() }
+  /** 같은 묶음(group)의 박스를 새 결과로 바꾼다 (자동 감지 결과 추가용) */
+  replaceGroup(group: number, rects: Rect[], on = true, quiet = false) {
+    this.boxes = this.boxes.filter((b) => b.group !== group)
+    let n = Math.max(0, ...this.boxes.map((x) => x.num ?? 0))
+    for (const r of rects) this.boxes.push({ ...r, id: ++this.seq, on, num: ++n, group, quiet })
+    this.render(); this.emit()
+  }
+  setInteractive(on: boolean) { this.el.style.pointerEvents = on ? 'auto' : 'none' }
+  setVisible(on: boolean) { this.el.style.display = on ? '' : 'none' }
   setAllOn(on: boolean) { this.boxes = setAll(this.boxes, on); this.render(); this.emit() }
   /** 선택 순서: 위→아래, 왼→오 */
   static reading(boxes: Box[]): Box[] {
@@ -87,7 +96,7 @@ export class RegionLayer {
     this.el.replaceChildren(
       ...this.boxes.map((b) => {
         const el = h('div', { class: 'box' + (word && b.label ? ' word' : '') + (b.on ? ' on' : ' off'), 'data-id': b.id, style: `left:${b.x / s}px;top:${b.y / s}px;width:${b.w / s}px;height:${b.h / s}px;pointer-events:none` })
-        if (!word && b.num != null) el.append(h('span', { class: 'badge' }, String(b.num)))
+        if (!word && b.num != null && !b.quiet) el.append(h('span', { class: 'badge' }, String(b.num)))
         if (!word && b.on) {
           const del = h('button', { class: 'box-x', 'aria-label': 'delete', onpointerdown: (e: Event) => e.stopPropagation(), onclick: (e: Event) => { e.stopPropagation(); this.remove(b.id) } }, icon('x', 12))
           el.append(del)
@@ -117,7 +126,10 @@ export class RegionLayer {
     if (e.target !== this.el) return
     const p = this.pos(e)
     this.el.setPointerCapture(e.pointerId)
-    if (this.drawEnabled) { this.startDraw(p); return }
+    if (this.mode === 'toggle' && this.drawEnabled) {
+      const h0 = this.hit(p.x, p.y)
+      if (!h0) { this.startDraw(p); return }
+    } else if (this.drawEnabled) { this.startDraw(p); return }
     if (this.mode === 'words') {
       const box = h('div', { class: 'box', style: 'pointer-events:none;display:none' })
       this.el.append(box)

@@ -3,7 +3,7 @@ import { fmtBytes } from '../lib/dom'
 import { t, type Key } from '../lib/i18n'
 import { PhotoSession } from '../photo/session'
 import type { IconName } from '../ui/icons'
-import type { Shell } from '../ui/shell'
+import type { HistoryCtl, Shell } from '../ui/shell'
 import type { Tool, ToolFactory, ToolHost } from './types'
 
 export interface TabCtx {
@@ -33,6 +33,7 @@ const factory: ToolFactory = (host) => {
   let unmountTab: (() => void) | void
   let currentTab = ''
   let tabExporter: (() => Promise<ExportResult>) | null = null
+  let sessionHistory: HistoryCtl | null = null
 
   function updateFile() {
     if (!session) return
@@ -50,6 +51,7 @@ const factory: ToolFactory = (host) => {
     session.canvas.style.display = ''
     for (const el of [...shell.stage.children]) if (el !== session.canvas) el.remove()
     shell.resetPanel()
+    shell.setHistory(sessionHistory)
     shell.setZoomTarget(session.canvas, session.canvas.width, session.canvas.height)
     shell.zoomEnabled(true)
     const def = TABS.find((x) => x.id === id)
@@ -66,7 +68,8 @@ const factory: ToolFactory = (host) => {
       const s = session
       shell.stage.replaceChildren(s.canvas)
       s.onChange(() => { updateFile(); host.notifyDirty(s.dirty) })
-      shell.setHistory({ get canUndo() { return s.canUndo }, get canRedo() { return s.canRedo }, undo: () => { s.undo() }, redo: () => { s.redo() } })
+      sessionHistory = { get canUndo() { return s.canUndo }, get canRedo() { return s.canRedo }, undo: () => { s.undo() }, redo: () => { s.redo() } }
+      shell.setHistory(sessionHistory)
       const tabs = TABS.filter((d) => !(params.device === 'phone' && d.pcOnly))
       shell.setItems(tabs.map((d) => ({ id: d.id, label: t(d.label), icon: d.icon })), (id) => void selectTab(id))
       updateFile()

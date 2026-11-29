@@ -22,6 +22,7 @@ const P: Record<string, string> = {
   calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
   more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
   shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  mosaic: '<path d="M4 4h16v16H4z"/><path d="M4 9.33h16M4 14.67h16M9.33 4v16M14.67 4v16"/>',
   chevron: '<path d="M9 6l6 6-6 6"/>',
 }
 export type IconName = keyof typeof P

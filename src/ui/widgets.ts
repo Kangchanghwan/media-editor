@@ -30,6 +30,10 @@ export function textButton(label: string, fn: () => void, pressed?: boolean) {
   return vnodeEl(vh(ElButton, { link: true, type: 'primary', 'aria-pressed': pressed == null ? undefined : String(pressed), class: pressed ? 'is-pressed' : '', onClick: fn }, () => label))
 }
 
+export function actionButton(label: string, fn: () => void, disabled = false) {
+  return vnodeEl(vh(ElButton, { plain: true, disabled, onClick: fn }, () => label))
+}
+
 export function primaryButton(label: string, fn: () => void, disabled = false) {
   return vnodeEl(vh(ElButton, { type: 'primary', size: 'large', class: 'block', disabled, onClick: fn }, () => label))
 }

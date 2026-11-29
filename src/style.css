@@ -222,3 +222,4 @@ details.adv[open] > summary { margin-bottom:10px; }
 .float-bar button:hover:not(:disabled) { background:var(--el-fill-color); }
 html.dark .box.word.off { background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.4); }
 html.dark .box.word.on { background:color-mix(in srgb, var(--el-color-primary) 40%, transparent); border:1px solid var(--el-color-primary-light-3); }
+.sect-group { display:flex; flex-direction:column; gap:14px; } .sect-group[hidden] { display:none; }
