@@ -9,8 +9,16 @@ export default defineConfig({
     chunkSizeWarningLimit: 2000,
   },
   worker: { format: 'es' },
+  resolve: { alias: { 'onnxruntime-web': 'onnxruntime-web/wasm' } },
   optimizeDeps: { exclude: ['@jsquash/jpeg', '@jsquash/webp', '@jsquash/oxipng', '@jsquash/resize'] },
   plugins: [
+    {
+      // paddleocr-js 의 내장 worker 번들(약 11MB)은 쓰지 않는다(worker 옵션 미사용). 빈 자산이 배포에 실리지 않게 뺀다.
+      name: 'drop-unused-ocr-worker',
+      generateBundle(this: any, _o: any, bundle: Record<string, any>) {
+        for (const k of Object.keys(bundle)) if (/worker-entry-/.test(k)) delete bundle[k]
+      },
+    },
     {
       name: 'build-identity',
       generateBundle(this: any) {
