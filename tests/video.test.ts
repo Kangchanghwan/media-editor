@@ -1,0 +1,48 @@
+import { describe, it, expect } from 'vitest'
+import { computeVideoBitrate, needsBitrateCap, fitSize, clampTrim, fmtTime, AUDIO_BPS, MIN_VIDEO_BPS } from '../src/lib/videoMath'
+
+describe('영상 비트레이트 계산', () => {
+  it('목표 크기 × 8 ÷ 길이에서 오디오와 여유를 뺀다', () => {
+    const target = 10 * 1024 * 1024
+    const v = computeVideoBitrate({ targetBytes: target, durationSec: 60, hasAudio: true })
+    const expected = Math.floor((target * 8 * 0.93) / 60 - AUDIO_BPS)
+    expect(v).toBe(expected)
+    // 결과 크기 추정이 목표 이하
+    expect(((v + AUDIO_BPS) * 60) / 8).toBeLessThanOrEqual(target)
+  })
+  it('오디오가 없으면 전부 영상', () => {
+    const a = computeVideoBitrate({ targetBytes: 5_000_000, durationSec: 30, hasAudio: false })
+    const b = computeVideoBitrate({ targetBytes: 5_000_000, durationSec: 30, hasAudio: true })
+    expect(a - b).toBe(AUDIO_BPS)
+  })
+  it('너무 길어 목표가 작으면 하한 유지', () => {
+    expect(computeVideoBitrate({ targetBytes: 1_000_000, durationSec: 7200, hasAudio: true })).toBe(MIN_VIDEO_BPS)
+  })
+  it('길수록 낮아진다', () => {
+    const f = (d: number) => computeVideoBitrate({ targetBytes: 25 * 1048576, durationSec: d, hasAudio: true })
+    expect(f(30)).toBeGreaterThan(f(120))
+  })
+  it('원본이 이미 작으면 상한을 걸지 않는다 (자른 길이 비례)', () => {
+    expect(needsBitrateCap(50e6, 100, 100, 25e6)).toBe(true)
+    expect(needsBitrateCap(50e6, 100, 40, 25e6)).toBe(false)
+    expect(needsBitrateCap(5e6, 100, 100, 25e6)).toBe(false)
+  })
+})
+
+describe('영상 크기·자르기', () => {
+  it('짧은 변 기준으로 줄이고 짝수로 맞춘다', () => {
+    expect(fitSize(1920, 1080, 720)).toEqual({ width: 1280, height: 720 })
+    expect(fitSize(1080, 1920, 720)).toEqual({ width: 720, height: 1280 })
+    expect(fitSize(1280, 720, 1080)).toEqual({ width: 1280, height: 720 })
+    expect(fitSize(1281, 721, null)).toEqual({ width: 1282, height: 722 })
+    const s = fitSize(1919, 1079, 720)
+    expect(s.width % 2).toBe(0); expect(s.height % 2).toBe(0)
+  })
+  it('clampTrim', () => {
+    expect(clampTrim(-3, 99, 10)).toEqual({ start: 0, end: 10 })
+    expect(clampTrim(5, 5, 10)).toEqual({ start: 5, end: 5.1 })
+    expect(clampTrim(9.99, 10, 10).end - clampTrim(9.99, 10, 10).start).toBeGreaterThanOrEqual(0.09)
+    expect(clampTrim(NaN, NaN, 8)).toEqual({ start: 0, end: 8 })
+  })
+  it('fmtTime', () => { expect(fmtTime(75.34)).toBe('1:15.3'); expect(fmtTime(5)).toBe('0:05.0') })
+})
