@@ -86,7 +86,7 @@ export function mount({ session, preview, panel, host, setExporter, refresh, she
   }
   function layoutOverlay() {
     const pr = preview.getBoundingClientRect(), vr = view.getBoundingClientRect()
-    Object.assign(overlay.style, { left: vr.left - pr.left + preview.scrollLeft + 'px', top: vr.top - pr.top + preview.scrollTop + 'px', width: vr.width + 'px', height: vr.height + 'px', inset: 'auto', right: 'auto', bottom: 'auto' })
+    Object.assign(overlay.style, { left: vr.left - pr.left + preview.scrollLeft + 'px', top: vr.top - pr.top + preview.scrollTop + 'px', width: vr.width + 'px', height: vr.height + 'px', right: 'auto', bottom: 'auto' })
     overlay.replaceChildren()
     const p = cur()
     if (!p || !st.auto || !p.quad) return

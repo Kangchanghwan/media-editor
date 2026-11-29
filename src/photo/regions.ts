@@ -74,7 +74,7 @@ export class RegionLayer {
   layout() {
     const p = this.preview.getBoundingClientRect()
     const c = this.canvas.getBoundingClientRect()
-    Object.assign(this.el.style, { left: c.left - p.left + this.preview.scrollLeft + 'px', top: c.top - p.top + this.preview.scrollTop + 'px', width: c.width + 'px', height: c.height + 'px', right: 'auto', bottom: 'auto', inset: 'auto' })
+    Object.assign(this.el.style, { left: c.left - p.left + this.preview.scrollLeft + 'px', top: c.top - p.top + this.preview.scrollTop + 'px', width: c.width + 'px', height: c.height + 'px', right: 'auto', bottom: 'auto' })
     this.render()
     this.listeners.forEach((f) => f())
   }
