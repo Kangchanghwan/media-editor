@@ -168,3 +168,57 @@ export function stripMeta(b: Uint8Array, kind: string): Uint8Array {
   if (kind === 'png') return stripPngMeta(b)
   return b
 }
+
+export interface MetaRows { gps: boolean; device: boolean; date: boolean; other: number }
+
+/** IFD0 의 태그 번호 목록 (화면용 요약에만 쓴다. 값은 읽지 않는다) */
+function ifd0Tags(b: Uint8Array, start: number, end: number): number[] {
+  if (end - start < 8) return []
+  const le = b[start] === 0x49 && b[start + 1] === 0x49
+  if (!le && !(b[start] === 0x4d && b[start + 1] === 0x4d)) return []
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength)
+  if (dv.getUint16(start + 2, le) !== 42) return []
+  const ifd = start + dv.getUint32(start + 4, le)
+  if (ifd + 2 > end) return []
+  const n = dv.getUint16(ifd, le)
+  const tags: number[] = []
+  for (let i = 0; i < n; i++) {
+    const e = ifd + 2 + i * 12
+    if (e + 12 > end) break
+    tags.push(dv.getUint16(e, le))
+  }
+  return tags
+}
+
+/** 발견된 메타데이터를 항목별로 요약한다. 좌표 같은 값은 담지 않는다 */
+export function listMetaRows(b: Uint8Array, kind: string): MetaRows | null {
+  const tiffs: { start: number; end: number }[] = []
+  let extra = 0
+  if (kind === 'jpeg') {
+    const parsed = jpegSegments(b)
+    if (!parsed) return null
+    for (const s of parsed.segs) {
+      if (s.marker !== 0xe1) continue
+      if (startsWith(b, s.start + 4, EXIF_HEAD)) tiffs.push({ start: s.start + 10, end: s.end })
+      else extra++
+    }
+  } else if (kind === 'png') {
+    const chunks = pngChunks(b)
+    if (!chunks) return null
+    for (const c of chunks) {
+      if (!PNG_META.has(c.type)) continue
+      if (c.type === 'eXIf') tiffs.push({ start: c.start + 8, end: c.end - 4 })
+      else extra++
+    }
+  } else return null
+  const rows: MetaRows = { gps: false, device: false, date: false, other: extra }
+  for (const t of tiffs) {
+    for (const tag of ifd0Tags(b, t.start, t.end)) {
+      if (tag === 0x8825) rows.gps = true
+      else if (tag === 0x010f || tag === 0x0110) rows.device = true
+      else if (tag === 0x0132 || tag === 0x8769) rows.date = rows.date || tag === 0x0132 || tag === 0x8769
+      else if (tag !== 0x0112) rows.other++
+    }
+  }
+  return rows
+}

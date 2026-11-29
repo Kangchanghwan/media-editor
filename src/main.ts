@@ -4,6 +4,7 @@ import { h, download } from './lib/dom'
 import { t, setLang } from './lib/i18n'
 import { parseParams } from './lib/params'
 import type { Tool, ToolFactory, ToolHost } from './tools/types'
+import { createShell, type Shell } from './ui/shell'
 
 const params = parseParams(location.search, matchMedia('(prefers-color-scheme: dark)').matches)
 setLang(params.lang)
@@ -14,6 +15,15 @@ let tool: Tool | null = null
 let toolName: ToolName | null = null
 let toolReady: Promise<Tool> | null = null
 let lastDirty = false
+let shell: Shell | null = null
+
+function newShell(download: boolean) {
+  shell?.destroy()
+  shell = createShell(app, { download })
+  host.shell = shell
+  host.root = shell.stage
+  return shell
+}
 
 function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme
@@ -34,6 +44,7 @@ const loaders: Record<ToolName, () => Promise<{ default: ToolFactory }>> = {
 
 const host: ToolHost = {
   root: app,
+  shell: null as unknown as Shell,
   params,
   get bridge() { return bridge },
   notifyDirty(dirty) {
@@ -52,7 +63,7 @@ const host: ToolHost = {
 function loadTool(name: ToolName): Promise<Tool> {
   if (toolReady && toolName === name) return toolReady
   toolName = name
-  host.root.replaceChildren(h('div', { class: 'center muted' }, t('loading')))
+  shell?.stage.replaceChildren(h('div', { class: 'center muted' }, t('loading')))
   toolReady = loaders[name]().then((m) => m.default(host)).then((tl) => (tool = tl))
   toolReady.catch((e) => bridge?.error('LOAD_FAILED', String(e?.message || e)))
   return toolReady
@@ -88,7 +99,7 @@ function startEmbed() {
     },
   })
   if (toolWanted === 'video' && params.device === 'phone') phoneVideoBlocked()
-  else app.replaceChildren(h('div', { class: 'center muted' }, t('loading')))
+  else { newShell(false); shell!.stage.replaceChildren(h('div', { class: 'center muted' }, t('loading'))) }
   // 무거운 엔진을 읽기 전에 ready 부터 보낸다
   bridge.ready(chromeColors())
   // sign 은 open 이 오지 않으므로 바로 로드
@@ -112,17 +123,17 @@ function startStandalone() {
 }
 
 async function mountStandalone(name: ToolName, file?: File) {
-  const wrap = h('div', { style: 'display:flex;flex-direction:column;height:100%' })
-  const body = h('div', { style: 'flex:1;min-height:0;display:flex;flex-direction:column' })
-  const save = h('button', { class: 'primary', onclick: async () => {
+  const sh = newShell(true)
+  sh.setFile(file?.name ?? t('signTitle'), '')
+  sh.setDownload(async () => {
     try {
       const r = await tool!.export()
       download(r.bytes, r.name || `export.${r.ext}`, r.mime)
     } catch (e: any) { host.toast(e?.message || String(e)) }
-  } }, '↓')
-  wrap.append(h('div', { class: 'row', style: 'padding:6px 8px;justify-content:space-between' }, h('b', {}, t('appTitle')), save), body)
-  app.replaceChildren(wrap)
-  host.root = body
+  })
+  try {
+    if (!localStorage.getItem('media-editor-note')) { sh.showNote(t('downloadNote')); localStorage.setItem('media-editor-note', '1') }
+  } catch { /* 저장소를 못 쓰면 안내만 건너뛴다 */ }
   toolReady = null
   const tl = await loadTool(name)
   if (file && tl.open) await tl.open(file.name, await file.arrayBuffer())

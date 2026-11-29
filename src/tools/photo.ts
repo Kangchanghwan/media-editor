@@ -1,13 +1,16 @@
 import { BridgeError, type ExportResult } from '../lib/bridge'
-import { h, fmtBytes } from '../lib/dom'
+import { fmtBytes } from '../lib/dom'
 import { t, type Key } from '../lib/i18n'
 import { PhotoSession } from '../photo/session'
+import type { IconName } from '../ui/icons'
+import type { Shell } from '../ui/shell'
 import type { Tool, ToolFactory, ToolHost } from './types'
 
 export interface TabCtx {
   host: ToolHost
   session: PhotoSession
-  /** 탭이 미리보기 위에 얹을 레이어와 아래 패널 */
+  shell: Shell
+  /** 캔버스가 놓이는 영역과 오른쪽(폰은 아래) 속성 패널 */
   preview: HTMLElement
   panel: HTMLElement
   refresh(): void
@@ -17,7 +20,7 @@ export interface TabCtx {
 export interface TabModule {
   mount(ctx: TabCtx): void | (() => void)
 }
-interface TabDef { id: string; label: Key; pcOnly: boolean; load: () => Promise<TabModule> }
+interface TabDef { id: string; label: Key; icon: IconName; pcOnly: boolean; load: () => Promise<TabModule> }
 
 // 탭은 처음 열 때만 dynamic import 한다
 const TABS: TabDef[] = []
@@ -25,57 +28,48 @@ const TABS: TabDef[] = []
 export function registerTab(def: TabDef) { TABS.push(def) }
 
 const factory: ToolFactory = (host) => {
-  const { root, params } = host
+  const { params, shell } = host
   let session: PhotoSession | null = null
   let unmountTab: (() => void) | void
   let currentTab = ''
   let tabExporter: (() => Promise<ExportResult>) | null = null
 
-  const tabsEl = h('div', { class: 'tabs', role: 'tablist' })
-  const preview = h('div', { class: 'preview' })
-  const panel = h('div', { class: 'panel' })
-  const info = h('div', { class: 'info' })
-  const stage = h('div', { class: 'stage' }, preview, panel, info)
-  const empty = h('div', { class: 'center muted' }, t('openPhoto'))
-  root.replaceChildren(tabsEl, empty)
-
-  function updateInfo() {
+  function updateFile() {
     if (!session) return
-    info.replaceChildren(
-      h('span', {}, `${t('original')} ${session.canvas.width}×${session.canvas.height} · ${fmtBytes(session.originalSize)}`),
-    )
-    const undo = h('button', { disabled: !session.canUndo, onclick: () => session!.undo() }, t('undo'))
-    info.append(undo)
+    shell.setFile(session.name, `${session.canvas.width}×${session.canvas.height} · ${fmtBytes(session.originalSize)}`)
+    shell.refreshHistory()
   }
 
   async function selectTab(id: string) {
     if (!session) return
     currentTab = id
-    for (const b of tabsEl.querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.id === id))
+    shell.select(id)
     if (typeof unmountTab === 'function') unmountTab()
     unmountTab = undefined
     tabExporter = null
     session.canvas.style.display = ''
-    for (const el of [...preview.children]) if (el !== session.canvas) el.remove()
-    panel.replaceChildren()
+    for (const el of [...shell.stage.children]) if (el !== session.canvas) el.remove()
+    shell.resetPanel()
+    shell.setZoomTarget(session.canvas, session.canvas.width, session.canvas.height)
+    shell.zoomEnabled(true)
     const def = TABS.find((x) => x.id === id)
     if (!def) return
+    shell.setTitle(t(def.label))
     const mod = await def.load()
     if (currentTab !== id) return
-    unmountTab = mod.mount({ host, session, preview, panel, refresh: updateInfo, setExporter: (fn) => { tabExporter = fn } })
+    unmountTab = mod.mount({ host, session, shell, preview: shell.stage, panel: shell.panel, refresh: updateFile, setExporter: (fn) => { tabExporter = fn } })
   }
 
   const tool: Tool = {
     async open(name, bytes) {
       session = await PhotoSession.load(name, bytes)
-      preview.replaceChildren(session.canvas)
-      session.onChange(() => { updateInfo(); host.notifyDirty(session!.dirty) })
+      const s = session
+      shell.stage.replaceChildren(s.canvas)
+      s.onChange(() => { updateFile(); host.notifyDirty(s.dirty) })
+      shell.setHistory({ get canUndo() { return s.canUndo }, get canRedo() { return s.canRedo }, undo: () => { s.undo() }, redo: () => { s.redo() } })
       const tabs = TABS.filter((d) => !(params.device === 'phone' && d.pcOnly))
-      tabsEl.replaceChildren(
-        ...tabs.map((d) => h('button', { class: 'tab', role: 'tab', 'data-id': d.id, onclick: () => selectTab(d.id) }, t(d.label))),
-      )
-      root.replaceChildren(tabsEl, stage)
-      updateInfo()
+      shell.setItems(tabs.map((d) => ({ id: d.id, label: t(d.label), icon: d.icon })), (id) => void selectTab(id))
+      updateFile()
       if (tabs[0]) await selectTab(tabs[0].id)
     },
     async export(): Promise<ExportResult> {

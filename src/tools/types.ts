@@ -1,8 +1,10 @@
 import type { Bridge, ExportResult, Theme } from '../lib/bridge'
 import type { Params } from '../lib/params'
+import type { Shell } from '../ui/shell'
 
 export interface ToolHost {
   root: HTMLElement
+  shell: Shell
   params: Params
   bridge: Bridge | null
   notifyDirty(dirty: boolean): void

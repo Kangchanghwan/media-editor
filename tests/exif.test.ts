@@ -91,3 +91,12 @@ describe('PNG 위치 정보 제거', () => {
     expect(stripPngMeta(src)).toBe(src)
   })
 })
+
+import { listMetaRows } from '../src/lib/exif'
+describe('listMetaRows', () => {
+  it('JPEG 이 아닌 형식은 null', () => { expect(listMetaRows(new Uint8Array([1, 2, 3]), 'webp')).toBeNull() })
+  it('메타가 없는 JPEG 는 모두 비어 있다', () => {
+    const r = listMetaRows(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), 'jpeg')
+    expect(r).toEqual({ gps: false, device: false, date: false, other: 0 })
+  })
+})

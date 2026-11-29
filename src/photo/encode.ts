@@ -65,7 +65,7 @@ export async function encodeCanvas(canvas: HTMLCanvasElement, kind: ImgKind, o: 
     else bytes = await toPng(img)
     return { size: bytes.byteLength, bytes, width: img.width, height: img.height }
   }
-  const fit = await fitToTarget(encodeAt, o.targetMB == null ? null : targetBytes(o.targetMB), { lossless: fmt === 'png' })
+  const fit = await fitToTarget(encodeAt, o.targetMB == null ? null : targetBytes(o.targetMB), { lossless: fmt === 'png', ...(o.quality != null ? { fixedQuality: Math.min(100, Math.max(1, Math.round(o.quality))) } : {}) })
   const r = fit.result
   return { bytes: r.bytes, size: r.size, ext: META[fmt].ext, mime: META[fmt].mime, width: r.width, height: r.height, fits: fit.fits, quality: fit.quality }
 }

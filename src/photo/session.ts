@@ -16,6 +16,7 @@ export class PhotoSession {
   canvas: HTMLCanvasElement
   pixelsEdited = false
   private history: ImageData[] = []
+  private redoStack: ImageData[] = []
   private listeners = new Set<() => void>()
 
   private constructor(name: string, bytes: Uint8Array, kind: ImgKind, canvas: HTMLCanvasElement) {
@@ -48,6 +49,7 @@ export class PhotoSession {
   get height() { return this.canvas.height }
   get ctx() { return this.canvas.getContext('2d', { willReadFrequently: true })! }
   get canUndo() { return this.history.length > 0 }
+  get canRedo() { return this.redoStack.length > 0 }
   pdfDirty = false
   get dirty() { return this.pixelsEdited || this.bytesChanged || this.pdfDirty || !isDefaultOutput(this.output) }
   bytesChanged = false
@@ -80,6 +82,7 @@ export class PhotoSession {
   /** 편집 하나를 적용: 스냅샷 → fn 이 canvas 를 바꿈 */
   edit(fn: (ctx: CanvasRenderingContext2D) => void) {
     this.snapshot()
+    this.redoStack = []
     fn(this.ctx)
     this.pixelsEdited = true
     this.version++
@@ -89,15 +92,30 @@ export class PhotoSession {
   undo(): boolean {
     const img = this.history.pop()
     if (!img) return false
+    this.redoStack.push(this.ctx.getImageData(0, 0, this.width, this.height))
+    this.restore(img)
+    if (this.history.length === 0) this.pixelsEdited = false
+    this.changed()
+    return true
+  }
+
+  redo(): boolean {
+    const img = this.redoStack.pop()
+    if (!img) return false
+    this.history.push(this.ctx.getImageData(0, 0, this.width, this.height))
+    this.restore(img)
+    this.pixelsEdited = true
+    this.changed()
+    return true
+  }
+
+  private restore(img: ImageData) {
     if (img.width !== this.canvas.width || img.height !== this.canvas.height) {
       this.canvas.width = img.width
       this.canvas.height = img.height
     }
     this.ctx.putImageData(img, 0, 0)
     this.version++
-    if (this.history.length === 0) this.pixelsEdited = false
-    this.changed()
-    return true
   }
 
   /** 아직 아무 처리도 안 했으면 원본(또는 바이트 수준 가공본) 그대로, 아니면 canvas 를 인코딩해서 돌려준다 */
