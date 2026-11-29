@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { pageSizeFor, moveItem, warpSize, quadArea, plausibleQuad, fullQuad, scaleQuad } from '../src/lib/pdfLayout'
+import { a4Layout, remapIndex, pageSizeFor, moveItem, warpSize, quadArea, plausibleQuad, fullQuad, scaleQuad } from '../src/lib/pdfLayout'
 
 describe('PDF 레이아웃', () => {
   it('세로 사진은 A4 세로 안에 비율 유지', () => {
@@ -40,5 +40,21 @@ describe('모서리 극점', () => {
     expect(q.br).toEqual({ x: 600, y: 520 })
     expect(q.bl).toEqual({ x: 130, y: 480 })
     expect(extremeCorners([{ x: 0, y: 0 }])).toBeNull()
+  })
+})
+
+describe('쪽 띠', () => {
+  it('A4 배치는 사진을 가운데 맞춘다', () => {
+    const l = a4Layout(3000, 3000)
+    expect(l.page.width).toBeCloseTo(595.28, 1)
+    expect(l.image.width).toBeCloseTo(595.28, 1)
+    expect(l.image.y).toBeGreaterThan(0)
+    expect(l.image.y * 2 + l.image.height).toBeCloseTo(l.page.height, 1)
+  })
+  it('쪽을 옮겨도 보던 쪽을 따라간다', () => {
+    expect(remapIndex(0, 0, 2)).toBe(2)
+    expect(remapIndex(1, 0, 2)).toBe(0)
+    expect(remapIndex(1, 2, 0)).toBe(2)
+    expect(remapIndex(3, 0, 2)).toBe(3)
   })
 })

@@ -61,3 +61,21 @@ export function plausibleQuad(q: Quad, w: number, h: number): boolean {
   }
   return true
 }
+
+export type PageMode = 'fit' | 'a4'
+
+/** A4 한 장(가로/세로 자동) 안에 사진을 비율대로 가운데 맞춘 배치(pt) */
+export function a4Layout(w: number, h: number): { page: { width: number; height: number }; image: { x: number; y: number; width: number; height: number } } {
+  const page = w > h ? { width: A4.h, height: A4.w } : { width: A4.w, height: A4.h }
+  const k = Math.min(page.width / w, page.height / h)
+  const iw = +(w * k).toFixed(2), ih = +(h * k).toFixed(2)
+  return { page, image: { x: +((page.width - iw) / 2).toFixed(2), y: +((page.height - ih) / 2).toFixed(2), width: iw, height: ih } }
+}
+
+/** 쪽 순서를 from → to 로 옮겼을 때, 선택돼 있던 쪽 번호가 가는 곳 */
+export function remapIndex(sel: number, from: number, to: number): number {
+  if (sel === from) return to
+  if (from < to && sel > from && sel <= to) return sel - 1
+  if (from > to && sel >= to && sel < from) return sel + 1
+  return sel
+}
