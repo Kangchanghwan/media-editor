@@ -126,6 +126,7 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
   }
 
   function syncSel() {
+    live.update([], method, strength) // 원본만 그린다 (선택 표시는 오버레이가 담당, 효과 미리보기는 하지 않음)
     placeBar()
     if (state === 'done') {
       const n = layer.selected.length
