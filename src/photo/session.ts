@@ -1,0 +1,96 @@
+import { BridgeError, type ExportResult } from '../lib/bridge'
+import { t } from '../lib/i18n'
+import { EXT, MIME, sniffImage, type ImgKind } from '../lib/sniff'
+
+const MAX_UNDO = 4
+
+/** 열린 사진 한 장의 편집 상태. 픽셀 편집은 canvas 에 누적하고 ImageData 스냅샷으로 되돌린다. */
+export class PhotoSession {
+  name: string
+  kind: ImgKind
+  /** 바이트 수준에서 가공한 최신 파일 (위치 정보 지우기 등). 픽셀을 건드리기 전까지 이것이 결과다 */
+  bytes: Uint8Array
+  readonly originalSize: number
+  canvas: HTMLCanvasElement
+  pixelsEdited = false
+  private history: ImageData[] = []
+  private listeners = new Set<() => void>()
+
+  private constructor(name: string, bytes: Uint8Array, kind: ImgKind, canvas: HTMLCanvasElement) {
+    this.name = name
+    this.bytes = bytes
+    this.kind = kind
+    this.originalSize = bytes.byteLength
+    this.canvas = canvas
+  }
+
+  static async load(name: string, buf: ArrayBuffer): Promise<PhotoSession> {
+    const bytes = new Uint8Array(buf)
+    const kind = sniffImage(bytes)
+    if (kind === 'heic' || kind === 'unknown') throw new BridgeError('UNSUPPORTED', t('unsupportedFormat'))
+    let bmp: ImageBitmap
+    try {
+      bmp = await createImageBitmap(new Blob([bytes], { type: MIME[kind] }))
+    } catch {
+      throw new BridgeError('DECODE_FAILED', t('decodeFailed'))
+    }
+    const canvas = document.createElement('canvas')
+    canvas.width = bmp.width
+    canvas.height = bmp.height
+    canvas.getContext('2d')!.drawImage(bmp, 0, 0)
+    bmp.close?.()
+    return new PhotoSession(name, bytes, kind, canvas)
+  }
+
+  get width() { return this.canvas.width }
+  get height() { return this.canvas.height }
+  get ctx() { return this.canvas.getContext('2d', { willReadFrequently: true })! }
+  get canUndo() { return this.history.length > 0 }
+  get dirty() { return this.pixelsEdited || this.bytesChanged }
+  bytesChanged = false
+
+  onChange(fn: () => void) { this.listeners.add(fn); return () => this.listeners.delete(fn) }
+  changed() { this.listeners.forEach((f) => f()) }
+
+  /** 픽셀을 바꾸기 직전에 부른다 */
+  snapshot() {
+    this.history.push(this.ctx.getImageData(0, 0, this.width, this.height))
+    if (this.history.length > MAX_UNDO) this.history.shift()
+  }
+
+  /** 편집 하나를 적용: 스냅샷 → fn 이 canvas 를 바꿈 */
+  edit(fn: (ctx: CanvasRenderingContext2D) => void) {
+    this.snapshot()
+    fn(this.ctx)
+    this.pixelsEdited = true
+    this.changed()
+  }
+
+  undo(): boolean {
+    const img = this.history.pop()
+    if (!img) return false
+    if (img.width !== this.canvas.width || img.height !== this.canvas.height) {
+      this.canvas.width = img.width
+      this.canvas.height = img.height
+    }
+    this.ctx.putImageData(img, 0, 0)
+    if (this.history.length === 0) this.pixelsEdited = false
+    this.changed()
+    return true
+  }
+
+  /** 아직 아무 처리도 안 했으면 원본(또는 바이트 수준 가공본) 그대로, 아니면 canvas 를 인코딩해서 돌려준다 */
+  async export(): Promise<ExportResult> {
+    const base = this.name.replace(/\.[^.]+$/, '') || 'photo'
+    if (!this.pixelsEdited) {
+      const copy = this.bytes.slice().buffer
+      return { bytes: copy, ext: EXT[this.kind], mime: MIME[this.kind], name: `${base}.${EXT[this.kind]}` }
+    }
+    const png = this.kind === 'png'
+    const blob: Blob = await new Promise((res, rej) =>
+      this.canvas.toBlob((b) => (b ? res(b) : rej(new BridgeError('ENCODE_FAILED', 'encode failed'))), png ? 'image/png' : 'image/jpeg', 0.92),
+    )
+    const ext = png ? 'png' : 'jpg'
+    return { bytes: await blob.arrayBuffer(), ext, mime: png ? 'image/png' : 'image/jpeg', name: `${base}.${ext}` }
+  }
+}

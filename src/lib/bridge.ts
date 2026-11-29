@@ -1,0 +1,136 @@
+/** cbEdit v1 규약의 iframe 쪽. 부모 창과 postMessage 로 대화한다. */
+
+export type Theme = 'dark' | 'light'
+export type ToolName = 'photo' | 'video' | 'sign'
+
+export interface ExportResult {
+  bytes: ArrayBuffer
+  ext: string
+  mime: string
+  name?: string
+}
+
+export class BridgeError extends Error {
+  code: string
+  constructor(code: string, message?: string) {
+    super(message || code)
+    this.code = code
+  }
+}
+
+export interface Handlers {
+  open(args: { name: string; bytes: ArrayBuffer }): Promise<void> | void
+  export(args: { format?: string }): Promise<ExportResult> | ExportResult
+  markSaved(): Promise<void> | void
+  state(): { dirty: boolean; tool: ToolName }
+  setTheme(args: { theme: Theme }): Promise<void> | void
+}
+
+const ALLOWED = [
+  /^https:\/\/clipboardapp\.org$/,
+  /^https:\/\/www\.clipboardapp\.org$/,
+  /^https:\/\/([a-z0-9-]+\.)+vercel\.app$/,
+  /^http:\/\/localhost(:\d+)?$/,
+  /^http:\/\/127\.0\.0\.1(:\d+)?$/,
+]
+
+export function isAllowedOrigin(origin: unknown): origin is string {
+  return typeof origin === 'string' && ALLOWED.some((re) => re.test(origin))
+}
+
+export interface MessageEventLike {
+  origin: string
+  source?: unknown
+  data: any
+}
+export interface WinLike {
+  addEventListener(type: 'message', fn: (ev: any) => void): void
+  removeEventListener(type: 'message', fn: (ev: any) => void): void
+}
+export interface PosterLike {
+  postMessage(msg: unknown, targetOrigin: string, transfer?: Transferable[]): void
+}
+
+export interface BridgeOptions {
+  win: WinLike
+  parent: PosterLike
+  tool: ToolName
+  handlers: Handlers
+  /** 부모 origin 을 미리 알 수 있으면(ancestorOrigins/referrer) 넣는다 */
+  knownParentOrigin?: string | null
+}
+
+export interface Bridge {
+  emit(event: string, data?: Record<string, unknown>): void
+  ready(chrome?: { bg: string; fg: string; border: string }): void
+  dirty(dirty: boolean): void
+  progress(pct: number | null, label: string): void
+  error(code: string, message: string): void
+  destroy(): void
+}
+
+export function createBridge(opts: BridgeOptions): Bridge {
+  const { win, parent, handlers, tool } = opts
+  let peerOrigin: string | null = isAllowedOrigin(opts.knownParentOrigin) ? opts.knownParentOrigin : null
+
+  function post(msg: unknown, origin: string, transfer: Transferable[] = []) {
+    parent.postMessage(msg, origin, transfer)
+  }
+
+  async function run(method: string, args: any): Promise<{ result: unknown; transfer: Transferable[] }> {
+    switch (method) {
+      case 'open': {
+        if (!args || !(args.bytes instanceof ArrayBuffer)) throw new BridgeError('BAD_ARGS', 'bytes (ArrayBuffer) required')
+        await handlers.open({ name: String(args.name ?? ''), bytes: args.bytes })
+        return { result: { ok: true }, transfer: [] }
+      }
+      case 'export': {
+        const r = await handlers.export({ format: args?.format })
+        return { result: r, transfer: [r.bytes] }
+      }
+      case 'markSaved':
+        await handlers.markSaved()
+        return { result: { ok: true }, transfer: [] }
+      case 'state':
+        return { result: handlers.state(), transfer: [] }
+      case 'setTheme':
+        if (args?.theme !== 'dark' && args?.theme !== 'light') throw new BridgeError('BAD_ARGS', 'theme must be dark|light')
+        await handlers.setTheme({ theme: args.theme })
+        return { result: { ok: true }, transfer: [] }
+      default:
+        throw new BridgeError('UNKNOWN_METHOD', `unknown method: ${method}`)
+    }
+  }
+
+  async function onMessage(ev: MessageEventLike) {
+    if (!isAllowedOrigin(ev.origin)) return
+    if (ev.source !== undefined && ev.source !== parent) return
+    const d = ev.data
+    if (!d || typeof d !== 'object' || d.cbEdit !== 1 || typeof d.method !== 'string') return
+    peerOrigin = ev.origin
+    const id = d.id
+    try {
+      const { result, transfer } = await run(d.method, d.args)
+      post({ cbEdit: 1, id, ok: true, result }, ev.origin, transfer)
+    } catch (e: any) {
+      const code = e instanceof BridgeError ? e.code : e?.code && typeof e.code === 'string' ? e.code : 'INTERNAL'
+      post({ cbEdit: 1, id, ok: false, error: { code, message: String(e?.message || code) } }, ev.origin)
+    }
+  }
+  win.addEventListener('message', onMessage)
+
+  function emit(event: string, data: Record<string, unknown> = {}) {
+    // 부모 origin 을 모르는 동안은 ready 만 '*' 로 보낸다(민감한 내용 없음). 그 외 이벤트는 알 때까지 보내지 않는다.
+    if (peerOrigin) post({ cbEdit: 1, event, ...data }, peerOrigin)
+    else if (event === 'ready') post({ cbEdit: 1, event, ...data }, '*')
+  }
+
+  return {
+    emit,
+    ready: (chrome) => emit('ready', { version: 1, tool, ...(chrome ? { chrome } : {}) }),
+    dirty: (dirty) => emit('dirty', { dirty }),
+    progress: (pct, label) => emit('progress', { pct, label }),
+    error: (code, message) => emit('error', { code, message }),
+    destroy: () => win.removeEventListener('message', onMessage),
+  }
+}

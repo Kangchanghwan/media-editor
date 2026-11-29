@@ -1,0 +1,35 @@
+{
+  "name": "media-editor",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/check-limits.mjs dist",
+    "test": "vitest run",
+    "check-limits": "node scripts/check-limits.mjs dist"
+  },
+  "dependencies": {
+    "@jsquash/jpeg": "^1.6.0",
+    "@jsquash/oxipng": "^2.3.0",
+    "@jsquash/resize": "^2.1.1",
+    "@jsquash/webp": "^1.5.0",
+    "@mediapipe/tasks-vision": "^1.2.3",
+    "@paddleocr/paddleocr-js": "^0.4.2",
+    "@techstark/opencv-js": "^5.0.0-release.1",
+    "jscanify": "^1.4.3",
+    "mediabunny": "^1.66.5",
+    "onnxruntime-web": "^1.31.1",
+    "pdf-lib": "^1.17.1",
+    "signature_pad": "^5.1.8"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}
