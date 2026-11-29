@@ -3,8 +3,7 @@ import { h, fmtBytes } from '../lib/dom'
 import { t } from '../lib/i18n'
 import { formatsFor, isDefaultOutput, resolveFormat, type OutFormat } from '../photo/settings'
 import type { TabCtx } from '../tools/photo'
-import { icon } from '../ui/icons'
-import { chip, section, slider } from '../ui/widgets'
+import { chip, collapse, numberInput, section, slider } from '../ui/widgets'
 
 export function mount({ session, shell, preview }: TabCtx) {
   let alive = true
@@ -57,8 +56,7 @@ export function mount({ session, shell, preview }: TabCtx) {
     { label: t('chipCustom'), mb: 'custom' },
   ]
   const SIDES = [{ label: t('sideOriginal'), v: null }, { label: '2048px', v: 2048 }, { label: '1280px', v: 1280 }]
-  const custom = h('input', { type: 'number', min: '0.05', step: '0.1', placeholder: 'MB', style: 'width:100px' }) as HTMLInputElement
-  custom.addEventListener('input', () => { const v = parseFloat(custom.value); if (v > 0) session.setOutput({ targetMB: v, quality: null }) })
+  let customVal: number | null = null
 
   function render() {
     const o = session.output
@@ -69,7 +67,7 @@ export function mount({ session, shell, preview }: TabCtx) {
       ...SIZES.map((s) => {
         const pressed = !manual && (s.mb === 'custom' ? customOn : !customOn && o.targetMB === s.mb)
         return chip(s.label, pressed, () => {
-          if (s.mb === 'custom') { customOn = true; const v = parseFloat(custom.value); session.setOutput({ targetMB: v > 0 ? v : o.targetMB, quality: null }); render(); custom.focus(); return }
+          if (s.mb === 'custom') { customOn = true; session.setOutput({ targetMB: customVal && customVal > 0 ? customVal : o.targetMB, quality: null }); render(); return }
           customOn = false
           session.setOutput({ targetMB: s.mb, quality: null })
           render()
@@ -79,10 +77,10 @@ export function mount({ session, shell, preview }: TabCtx) {
     const q = slider(0, 100, manual ? o.quality! : lastQuality, (v) => { customOn = false; session.setOutput({ targetMB: null, quality: v }); qLabel.textContent = `${t('quality')} ${Math.round(v)} · ${t('qualityManual')}` }, 1)
     const qLabel = h('div', { class: 'hint' }, `${t('quality')} ${Math.round(manual ? o.quality! : lastQuality)} · ${manual ? t('qualityManual') : t('qualityAuto')}`)
     body.replaceChildren(...([
-      section(t('targetSize'), sizeRow, customOn ? custom : null),
+      section(t('targetSize'), sizeRow, customOn ? numberInput(customVal ?? o.targetMB, (v) => { customVal = v; session.setOutput({ targetMB: v, quality: null }) }, { min: 0.05, step: 0.1, placeholder: 'MB' }) : null),
       section(t('longSide'), h('div', { class: 'chips' }, ...SIDES.map((s) => chip(s.label, o.maxSide === s.v, () => { session.setOutput({ maxSide: s.v }); render() })))),
       fmts.length > 1 ? section(t('outFormat'), h('div', { class: 'chips' }, ...fmts.map((f: OutFormat) => chip(f.toUpperCase(), cur === f, () => { session.setOutput({ format: f }); render() })))) : null,
-      cur === 'png' ? null : h('details', { class: 'adv' }, h('summary', {}, h('span', {}, t('advanced')), icon('chevron', 16)), section(null, qLabel, q)),
+      cur === 'png' ? null : collapse(t('advanced'), [qLabel, q]),
     ] as (Node | null)[]).filter(Boolean) as Node[])
   }
 

@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue'
 
 export default defineConfig({
   build: {
@@ -12,6 +13,7 @@ export default defineConfig({
   resolve: { alias: { 'onnxruntime-web': 'onnxruntime-web/wasm' } },
   optimizeDeps: { exclude: ['@jsquash/jpeg', '@jsquash/webp', '@jsquash/oxipng', '@jsquash/resize'] },
   plugins: [
+    vue(),
     {
       // paddleocr-js 의 내장 worker 번들(약 11MB)은 쓰지 않는다(worker 옵션 미사용). 빈 자산이 배포에 실리지 않게 뺀다.
       name: 'drop-unused-ocr-worker',
@@ -27,5 +29,5 @@ export default defineConfig({
       },
     },
   ],
-  test: { include: ['tests/**/*.test.ts'], environment: 'node' },
+  test: { include: ['tests/**/*.test.ts'], environment: 'node', server: { deps: { inline: [/element-plus/] } } },
 } as any)

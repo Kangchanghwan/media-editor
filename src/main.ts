@@ -5,6 +5,8 @@ import { t, setLang } from './lib/i18n'
 import { parseParams } from './lib/params'
 import type { Tool, ToolFactory, ToolHost } from './tools/types'
 import { createShell, type Shell } from './ui/shell'
+import 'element-plus/theme-chalk/dark/css-vars.css'
+import { ElMessage } from './ui/epCore'
 
 const params = parseParams(location.search, matchMedia('(prefers-color-scheme: dark)').matches)
 setLang(params.lang)
@@ -27,6 +29,7 @@ function newShell(download: boolean) {
 
 function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme
+  document.documentElement.classList.toggle('dark', theme === 'dark')
   tool?.setTheme?.(theme)
 }
 applyTheme(params.theme)
@@ -53,11 +56,7 @@ const host: ToolHost = {
     bridge?.dirty(dirty)
   },
   progress: (pct, label) => bridge?.progress(pct, label),
-  toast(msg) {
-    const el = h('div', { class: 'toast' }, msg)
-    document.body.append(el)
-    setTimeout(() => el.remove(), 2500)
-  },
+  toast(msg) { ElMessage({ message: msg, duration: 2500, grouping: true }) },
 }
 
 function loadTool(name: ToolName): Promise<Tool> {

@@ -4,7 +4,7 @@ import { applyEffect, expandRect, mergeBoxes, type Method, type Rect } from '../
 import { RegionLayer } from '../photo/regions'
 import { createLivePreview } from '../photo/livePreview'
 import { icon } from '../ui/icons'
-import { primaryButton, section, segment, slider, textButton } from '../ui/widgets'
+import { emptyState, primaryButton, section, segment, slider, textButton } from '../ui/widgets'
 import type { TabCtx } from '../tools/photo'
 
 let detectorP: Promise<any> | null = null
@@ -104,7 +104,7 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
       ? h('div', { class: 'muted' }, t('faceDetecting') + '…')
       : phase === 'error' ? h('div', { class: 'warn' }, errMsg)
       : layer.boxes.length || detected ? h('div', { class: 'muted' }, t('faceFound', { n: layer.boxes.length }))
-      : h('div', { class: 'muted' }, t('faceNoneDraw'))
+      : emptyState(t('faceNoneDraw'))
     const allOn = layer.boxes.length > 0 && layer.boxes.every((b) => b.on)
     top.replaceChildren(
       status,

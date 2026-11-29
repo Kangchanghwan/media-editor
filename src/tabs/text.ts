@@ -7,7 +7,7 @@ import * as ocr from '../photo/ocr'
 import { ocrDownloadMB, type OcrLang } from '../photo/ocrManifest'
 import { RegionLayer } from '../photo/regions'
 import type { TabCtx } from '../tools/photo'
-import { chip, consentCard, primaryButton, progressBlock, section, segment, slider, textButton, toggle } from '../ui/widgets'
+import { checkbox, chip, consentCard, primaryButton, progressBlock, section, segment, slider, textButton, toggle } from '../ui/widgets'
 
 async function copyText(text: string) {
   try {
@@ -94,11 +94,8 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
     const rows = lines.map((ln) => {
       const mine = layer.boxes.filter((b) => b.group === ln.group)
       const on = mine.length > 0 && mine.every((b) => b.on)
-      const cb = h('input', { type: 'checkbox', checked: on }) as HTMLInputElement
       const some = mine.some((b) => b.on)
-      cb.indeterminate = some && !on
-      cb.addEventListener('change', () => { layer.setLineOn(ln.group, cb.checked) })
-      return h('label', { class: 'line-row' }, cb, h('span', {}, ln.text))
+      return h('div', { class: 'line-row' }, checkbox(ln.text, on, some && !on, (v) => layer.setLineOn(ln.group, v)))
     })
     listEl.replaceChildren(h('div', { class: 'line-list' }, ...rows), h('div', { class: 'row' }, textButton(t('ocrCopyAll'), async () => {
       await copyText(joinReading(layer.boxes.filter((b) => b.label).map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h, text: b.label! }))))

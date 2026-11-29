@@ -3,7 +3,7 @@ import { t } from '../lib/i18n'
 import { inspectMeta, listMetaRows, stripMeta } from '../lib/exif'
 import type { TabCtx } from '../tools/photo'
 import { icon, type IconName } from '../ui/icons'
-import { primaryButton } from '../ui/widgets'
+import { primaryButton, stateOk } from '../ui/widgets'
 
 export function mount({ session, shell, host }: TabCtx) {
   let cleared = false
@@ -22,7 +22,7 @@ export function mount({ session, shell, host }: TabCtx) {
       return
     }
     if (!info.hasMeta) {
-      wrap.replaceChildren(h('div', { class: 'state-ok' }, icon('check'), cleared ? t('metaCleared') : t('metaNone')), h('div', { class: 'hint' }, t('metaPixelNote')))
+      wrap.replaceChildren(stateOk(cleared ? t('metaCleared') : t('metaNone')), h('div', { class: 'hint' }, t('metaPixelNote')))
       return
     }
     const list: Node[] = []

@@ -3,7 +3,7 @@ import { h, fmtBytes } from '../lib/dom'
 import { t } from '../lib/i18n'
 import { clampTrim, computeVideoBitrate, dragHandle, estimateBytes, fitSize, fmtTime, needsBitrateCap, timeToFrac } from '../lib/videoMath'
 import { icon } from '../ui/icons'
-import { chip, primaryButton, progressBlock, section, segment } from '../ui/widgets'
+import { chip, numberInput, primaryButton, progressBlock, section, segment } from '../ui/widgets'
 import { targetBytes } from '../lib/fit'
 import type { Tool, ToolFactory } from './types'
 
@@ -158,13 +158,13 @@ const factory: ToolFactory = (host) => {
   ]
   function renderPanel() {
     if (!alive) return
-    const custom = h('input', { type: 'number', min: '1', step: '1', placeholder: 'MB', style: 'width:100px', value: targetMB && customOn ? String(targetMB) : '', oninput: (e: Event) => { const v = parseFloat((e.target as HTMLInputElement).value); if (v > 0) { targetMB = v; markDirty(); renderSummary() } } }) as HTMLInputElement
+    const custom = numberInput(targetMB && customOn ? targetMB : null, (v) => { targetMB = v; markDirty(); renderSummary() }, { min: 1, step: 1, placeholder: 'MB' })
     const busyNow = !!running
     shell.panel.replaceChildren(
       section(t('vFormat'), segment<Fmt>([['mp4', 'MP4'], ['webm', 'WebM']], fmt, (f) => { fmt = f; markDirty(); renderPanel() })),
       section(t('vTarget'),
         h('div', { class: 'chips' }, ...SIZES.map((s) => chip(s.label, s.mb === 'custom' ? customOn : !customOn && targetMB === s.mb, () => {
-          if (s.mb === 'custom') { customOn = true; renderPanel(); (shell.panel.querySelector('input[type=number]') as HTMLInputElement | null)?.focus(); return }
+          if (s.mb === 'custom') { customOn = true; renderPanel(); return }
           customOn = false; targetMB = s.mb; markDirty(); renderPanel()
         }, busyNow))),
         customOn ? custom : null),

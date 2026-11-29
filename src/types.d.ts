@@ -6,3 +6,8 @@ declare module 'jscanify/client' {
   }
   export default jscanify
 }
+declare module '*.vue' {
+  import type { DefineComponent } from 'vue'
+  const c: DefineComponent<object, object, any>
+  export default c
+}

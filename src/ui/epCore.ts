@@ -1,0 +1,12 @@
+// 첫 화면에 필요한 Element Plus 부품만 개별 import (스타일 포함)
+import 'element-plus/theme-chalk/base.css'
+import 'element-plus/es/components/button/style/css'
+import 'element-plus/es/components/menu/style/css'
+import 'element-plus/es/components/alert/style/css'
+import 'element-plus/es/components/icon/style/css'
+import 'element-plus/es/components/message/style/css'
+export { ElButton } from 'element-plus/es/components/button/index'
+export { ElMenu, ElMenuItem } from 'element-plus/es/components/menu/index'
+export { ElAlert } from 'element-plus/es/components/alert/index'
+export { ElIcon } from 'element-plus/es/components/icon/index'
+export { ElMessage } from 'element-plus/es/components/message/index'
