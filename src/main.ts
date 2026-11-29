@@ -52,7 +52,7 @@ const host: ToolHost = {
 function loadTool(name: ToolName): Promise<Tool> {
   if (toolReady && toolName === name) return toolReady
   toolName = name
-  app.replaceChildren(h('div', { class: 'center muted' }, t('loading')))
+  host.root.replaceChildren(h('div', { class: 'center muted' }, t('loading')))
   toolReady = loaders[name]().then((m) => m.default(host)).then((tl) => (tool = tl))
   toolReady.catch((e) => bridge?.error('LOAD_FAILED', String(e?.message || e)))
   return toolReady

@@ -61,8 +61,8 @@ export class RegionLayer {
     const { s } = this.scale()
     this.el.replaceChildren(
       ...this.boxes.map((b) => {
-        const del = h('button', { style: 'position:absolute;right:-1px;top:-1px;min-height:0;padding:0 5px;line-height:16px;font-size:12px;border-radius:0 0 0 6px', 'aria-label': 'delete', onpointerdown: (e: Event) => e.stopPropagation(), onclick: (e: Event) => { e.stopPropagation(); this.remove(b.id) } }, '×')
-        const el = h('div', { class: 'box' + (b.on ? '' : ' off'), 'data-id': b.id, style: `left:${b.x / s}px;top:${b.y / s}px;width:${b.w / s}px;height:${b.h / s}px;pointer-events:none` }, b.label ? h('span', { style: 'position:absolute;left:0;bottom:100%;font-size:10px;background:var(--panel);padding:0 3px;display:none' }, b.label) : null, del)
+        const del = h('button', { style: 'position:absolute;right:-1px;bottom:100%;min-height:0;padding:0 5px;line-height:16px;font-size:12px;border-radius:6px 6px 0 0', 'aria-label': 'delete', onpointerdown: (e: Event) => e.stopPropagation(), onclick: (e: Event) => { e.stopPropagation(); this.remove(b.id) } }, '×')
+        const el = h('div', { class: 'box' + (b.on ? '' : ' off'), 'data-id': b.id, style: `left:${b.x / s}px;top:${b.y / s}px;width:${b.w / s}px;height:${b.h / s}px;pointer-events:none` }, b.label ? h('span', { style: 'position:absolute;left:0;bottom:100%;font-size:10px;background:var(--panel);padding:0 3px;display:none' }, b.label) : null, b.on ? del : null)
         del.style.pointerEvents = 'auto'
         return el
       }),
