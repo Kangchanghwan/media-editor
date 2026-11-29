@@ -223,3 +223,9 @@ details.adv[open] > summary { margin-bottom:10px; }
 html.dark .box.word.off { background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.4); }
 html.dark .box.word.on { background:color-mix(in srgb, var(--el-color-primary) 40%, transparent); border:1px solid var(--el-color-primary-light-3); }
 .sect-group { display:flex; flex-direction:column; gap:14px; } .sect-group[hidden] { display:none; }
+
+.box-wrap { position:absolute; }
+.box.ell { background:color-mix(in srgb, var(--accent) 12%, transparent); }
+.box.ell.off { background:transparent; }
+.badge.badge-ell { transform:translate(-50%,-50%); border-radius:9px; }
+.box-x.box-x-ell { right:auto; transform:translate(-50%,-50%); }

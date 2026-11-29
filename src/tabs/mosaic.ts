@@ -1,5 +1,6 @@
 import { h } from '../lib/dom'
 import { t } from '../lib/i18n'
+import { ellipseBounds, faceEllipse } from '../lib/faceShape'
 import { pctToPx } from '../lib/mosaicMask'
 import type { Method, Rect } from '../photo/effects'
 import { detectFaces } from '../photo/faceDetect'
@@ -45,12 +46,14 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
   panel.append(scopeEl, regionBox, methodEl)
 
   // ---- 미리보기
-  function rects(): Rect[] { return layer.selected.map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h })) }
+  /** 수동·글자 영역은 사각형, 얼굴은 타원으로 나눈다 */
+  function rects(): Rect[] { return layer.selected.filter((b) => !b.ellipse).map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h })) }
+  function ellipses() { return layer.selected.flatMap((b) => (b.ellipse ? [b.ellipse] : [])) }
   function redraw() {
     if (!alive) return
     const ctx = live.canvas.getContext('2d', { willReadFrequently: true })!
     if (live.canvas.width !== session.width || live.canvas.height !== session.height) { live.canvas.width = session.width; live.canvas.height = session.height }
-    const res = renderMosaic(session.canvas, { scopeAll: scope === 'all', rects: rects(), brush: brushOn() ? brush.fullMask() : null, method, percent })
+    const res = renderMosaic(session.canvas, { scopeAll: scope === 'all', rects: rects(), ellipses: ellipses(), brush: brushOn() ? brush.fullMask() : null, method, percent })
     if (res) ctx.putImageData(res, 0, 0)
     else ctx.drawImage(session.canvas, 0, 0)
   }
@@ -64,7 +67,7 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
     shell.setPrimary(primaryButton(scope === 'all' ? t('applyWhole') : t('applyRegions', { n }), apply, n === 0))
   }
   function apply() {
-    const res = renderMosaic(session.canvas, { scopeAll: scope === 'all', rects: rects(), brush: brushOn() ? brush.fullMask() : null, method, percent })
+    const res = renderMosaic(session.canvas, { scopeAll: scope === 'all', rects: rects(), ellipses: ellipses(), brush: brushOn() ? brush.fullMask() : null, method, percent })
     if (!res) return
     session.edit((ctx) => { ctx.putImageData(res, 0, 0) })
     layer.clear(); brush.clear(); thumbs.clear(); faceDone = textDone = null
@@ -133,7 +136,7 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
     try {
       const faces = await detectFaces(session.canvas)
       if (!alive) return
-      layer.replaceGroup(FACE, faces)
+      layer.replaceGroup(FACE, faces.map((f) => { const e = faceEllipse(f, f.angle); return { ...ellipseBounds(e), ellipse: e } }))
       faceDone = faces.length
     } catch (e: any) { host.toast(String(e?.message || e)) } finally { if (alive) { faceBusy = false; shell.busy(false); renderDetect(); renderStatus() } }
   }

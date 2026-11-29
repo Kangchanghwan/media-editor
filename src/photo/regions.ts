@@ -1,9 +1,10 @@
 import { h } from '../lib/dom'
 import { pick, selectInRect, setAll, toggleOne } from '../lib/sel'
 import { icon } from '../ui/icons'
+import { ellipseBounds, ellipseDist, ellipsePoint, type Ellipse } from '../lib/faceShape'
 import type { Rect } from './effects'
 
-export interface Box extends Rect { id: number; on: boolean; label?: string; num?: number; group?: number; quiet?: boolean }
+export interface Box extends Rect { id: number; on: boolean; label?: string; num?: number; group?: number; quiet?: boolean; ellipse?: Ellipse }
 /** toggle: 얼굴처럼 누르면 선택/해제, words: 글자처럼 끌어서 범위 선택 */
 export type LayerMode = 'toggle' | 'words'
 
@@ -53,7 +54,7 @@ export class RegionLayer {
   /** 같은 줄(group)의 박스를 한꺼번에 선택/해제 */
   setLineOn(group: number, on: boolean) { this.boxes = this.boxes.map((b) => (b.group === group ? { ...b, on } : b)); this.render(); this.emit() }
   /** 같은 묶음(group)의 박스를 새 결과로 바꾼다 (자동 감지 결과 추가용) */
-  replaceGroup(group: number, rects: Rect[], on = true, quiet = false) {
+  replaceGroup(group: number, rects: (Rect & { ellipse?: Ellipse })[], on = true, quiet = false) {
     this.boxes = this.boxes.filter((b) => b.group !== group)
     let n = Math.max(0, ...this.boxes.map((x) => x.num ?? 0))
     for (const r of rects) this.boxes.push({ ...r, id: ++this.seq, on, num: ++n, group, quiet })
@@ -95,6 +96,7 @@ export class RegionLayer {
     const word = this.mode === 'words'
     this.el.replaceChildren(
       ...this.boxes.map((b) => {
+        if (b.ellipse) return this.renderEllipse(b, s)
         const el = h('div', { class: 'box' + (word && b.label ? ' word' : '') + (b.on ? ' on' : ' off'), 'data-id': b.id, style: `left:${b.x / s}px;top:${b.y / s}px;width:${b.w / s}px;height:${b.h / s}px;pointer-events:none` })
         if (!word && b.num != null && !b.quiet) el.append(h('span', { class: 'badge' }, String(b.num)))
         if (!word && b.on) {
@@ -106,6 +108,23 @@ export class RegionLayer {
     )
   }
 
+  /** 타원 얼굴 영역: 타원 테두리 + 타원 바깥 왼쪽 위 번호 + 바깥 오른쪽 위 × */
+  private renderEllipse(b: Box, s: number): HTMLElement {
+    const e = b.ellipse!
+    const bb = ellipseBounds(e)
+    const loc = (p: { x: number; y: number }) => ({ x: (p.x - bb.x) / s, y: (p.y - bb.y) / s })
+    const wrap = h('div', { class: 'box-wrap', 'data-id': b.id, style: `left:${bb.x / s}px;top:${bb.y / s}px;width:${bb.w / s}px;height:${bb.h / s}px;pointer-events:none` })
+    const l = loc({ x: e.cx - e.rx, y: e.cy - e.ry })
+    wrap.append(h('div', { class: 'box ell' + (b.on ? ' on' : ' off'), style: `left:${l.x}px;top:${l.y}px;width:${(2 * e.rx) / s}px;height:${(2 * e.ry) / s}px;border-radius:50%;transform:rotate(${e.angle}rad);pointer-events:none` }))
+    const at = (t: number) => loc(ellipsePoint(e, t, 1 + 10 * s / Math.min(e.rx, e.ry) * 0.5))
+    if (b.num != null && !b.quiet) { const p = at(-Math.PI * 0.75); wrap.append(h('span', { class: 'badge badge-ell', style: `left:${p.x}px;top:${p.y}px` }, String(b.num))) }
+    if (b.on) {
+      const p = at(-Math.PI * 0.25)
+      wrap.append(h('button', { class: 'box-x box-x-ell', 'aria-label': 'delete', style: `left:${p.x}px;top:${p.y}px`, onpointerdown: (ev: Event) => ev.stopPropagation(), onclick: (ev: Event) => { ev.stopPropagation(); this.remove(b.id) } }, icon('x', 12)))
+    }
+    return wrap
+  }
+
   private pos(e: PointerEvent) {
     const { r, s } = this.scale()
     return { x: (e.clientX - r.left) * s, y: (e.clientY - r.top) * s, s }
@@ -113,6 +132,7 @@ export class RegionLayer {
   private hit(x: number, y: number, list = this.boxes): Box | null {
     for (let i = list.length - 1; i >= 0; i--) {
       const b = list[i]
+      if (b.ellipse) { if (ellipseDist(b.ellipse, x, y) <= 1) return b; continue }
       if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b
     }
     return null

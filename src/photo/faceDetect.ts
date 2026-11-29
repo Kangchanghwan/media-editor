@@ -1,4 +1,7 @@
-import { expandRect, mergeBoxes, type Rect } from './effects'
+import { mergeBoxes, type Rect } from './effects'
+
+/** BlazeFace 박스와 두 눈으로 잰 기울기(rad, 모르면 null) */
+export interface FaceBox extends Rect { angle: number | null }
 
 let detectorP: Promise<any> | null = null
 async function getDetector() {
@@ -16,14 +19,18 @@ async function getDetector() {
 }
 
 /** 짧은 거리용 모델이라 작은 얼굴은 전체 한 번 + 겹치는 타일로 다시 찾는다 */
-export async function detectFaces(canvas: HTMLCanvasElement): Promise<Rect[]> {
+export async function detectFaces(canvas: HTMLCanvasElement): Promise<FaceBox[]> {
   const det = await getDetector()
-  const out: Rect[] = []
+  const out: FaceBox[] = []
   const run = (src: HTMLCanvasElement, ox: number, oy: number) => {
     const res = det.detect(src)
     for (const d of res.detections) {
       const b = d.boundingBox
-      if (b) out.push({ x: b.originX + ox, y: b.originY + oy, w: b.width, h: b.height })
+      if (!b) continue
+      // 키포인트 순서: 0 = 화면 왼쪽 눈, 1 = 화면 오른쪽 눈 (정규화 좌표라 비율을 풀어서 각도를 잰다)
+      const kp = d.keypoints
+      const angle = kp && kp.length >= 2 ? Math.atan2((kp[1].y - kp[0].y) * src.height, (kp[1].x - kp[0].x) * src.width) : null
+      out.push({ x: b.originX + ox, y: b.originY + oy, w: b.width, h: b.height, angle })
     }
   }
   const W = canvas.width, H = canvas.height
@@ -39,7 +46,7 @@ export async function detectFaces(canvas: HTMLCanvasElement): Promise<Rect[]> {
     sctx.drawImage(canvas, 0, 0, sc.width, sc.height)
     const n = out.length
     run(sc, 0, 0)
-    for (let i = n; i < out.length; i++) { out[i] = { x: out[i].x / k, y: out[i].y / k, w: out[i].w / k, h: out[i].h / k } }
+    for (let i = n; i < out.length; i++) { out[i] = { x: out[i].x / k, y: out[i].y / k, w: out[i].w / k, h: out[i].h / k, angle: out[i].angle } }
   }
   if (Math.max(W, H) >= 900) {
     const tw = Math.round(W * 0.6), th = Math.round(H * 0.6)
@@ -51,6 +58,6 @@ export async function detectFaces(canvas: HTMLCanvasElement): Promise<Rect[]> {
       run(tile, ox, oy)
     }
   }
-  return mergeBoxes(out).map((r) => expandRect(r, 0.2))
+  return mergeBoxes(out)
 }
 
