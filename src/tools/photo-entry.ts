@@ -3,5 +3,6 @@ import factory, { registerTab } from './photo'
 
 registerTab({ id: 'resize', label: 'tabResize', pcOnly: false, load: () => import('../tabs/resize') })
 registerTab({ id: 'meta', label: 'tabMeta', pcOnly: false, load: () => import('../tabs/meta') })
+registerTab({ id: 'face', label: 'tabFace', pcOnly: false, load: () => import('../tabs/face') })
 
 export default factory
