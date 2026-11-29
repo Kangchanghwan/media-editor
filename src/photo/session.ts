@@ -48,7 +48,8 @@ export class PhotoSession {
   get height() { return this.canvas.height }
   get ctx() { return this.canvas.getContext('2d', { willReadFrequently: true })! }
   get canUndo() { return this.history.length > 0 }
-  get dirty() { return this.pixelsEdited || this.bytesChanged || !isDefaultOutput(this.output) }
+  pdfDirty = false
+  get dirty() { return this.pixelsEdited || this.bytesChanged || this.pdfDirty || !isDefaultOutput(this.output) }
   bytesChanged = false
   output: OutputSettings = { ...DEFAULT_OUTPUT }
   /** 편집 버전: 픽셀이 바뀔 때마다 증가 (추정 캐시 무효화용) */

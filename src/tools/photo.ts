@@ -11,6 +11,8 @@ export interface TabCtx {
   preview: HTMLElement
   panel: HTMLElement
   refresh(): void
+  /** 이 탭에서 export 하면 현재 탭의 결과를 내보내게 한다 (null 이면 기본 사진 내보내기) */
+  setExporter(fn: (() => Promise<ExportResult>) | null): void
 }
 export interface TabModule {
   mount(ctx: TabCtx): void | (() => void)
@@ -27,6 +29,7 @@ const factory: ToolFactory = (host) => {
   let session: PhotoSession | null = null
   let unmountTab: (() => void) | void
   let currentTab = ''
+  let tabExporter: (() => Promise<ExportResult>) | null = null
 
   const tabsEl = h('div', { class: 'tabs', role: 'tablist' })
   const preview = h('div', { class: 'preview' })
@@ -51,13 +54,15 @@ const factory: ToolFactory = (host) => {
     for (const b of tabsEl.querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.id === id))
     if (typeof unmountTab === 'function') unmountTab()
     unmountTab = undefined
+    tabExporter = null
+    session.canvas.style.display = ''
     for (const el of [...preview.children]) if (el !== session.canvas) el.remove()
     panel.replaceChildren()
     const def = TABS.find((x) => x.id === id)
     if (!def) return
     const mod = await def.load()
     if (currentTab !== id) return
-    unmountTab = mod.mount({ host, session, preview, panel, refresh: updateInfo })
+    unmountTab = mod.mount({ host, session, preview, panel, refresh: updateInfo, setExporter: (fn) => { tabExporter = fn } })
   }
 
   const tool: Tool = {
@@ -75,6 +80,7 @@ const factory: ToolFactory = (host) => {
     },
     async export(): Promise<ExportResult> {
       if (!session) throw new BridgeError('NOT_OPENED', 'no photo opened')
+      if (tabExporter) return tabExporter()
       return session.export()
     },
     isDirty: () => !!session?.dirty,

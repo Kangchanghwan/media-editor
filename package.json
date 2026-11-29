@@ -20,7 +20,7 @@
     "@jsquash/webp": "^1.5.0",
     "@mediapipe/tasks-vision": "^1.2.3",
     "@paddleocr/paddleocr-js": "^0.4.2",
-    "@techstark/opencv-js": "^5.0.0-release.1",
+    "@techstark/opencv-js": "^4.10.0-release.1",
     "jscanify": "^1.4.3",
     "mediabunny": "^1.66.5",
     "onnxruntime-web": "^1.31.1",

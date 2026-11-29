@@ -40,6 +40,6 @@ describe('복사 순서', () => {
 describe('받기 용량', () => {
   it('언어별 합계', () => {
     expect(ocrDownloadMB('ko')).toBeGreaterThan(ocrDownloadMB('en'))
-    expect(ocrDownloadMB('ko')).toBe(Math.round((4829696 + 13517312 + 14848852 + 10475548) / 1e6))
+    expect(ocrDownloadMB('ko')).toBe(Math.round((4829696 + 13517312 + 14848852 + 10295048) / 1e6))
   })
 })

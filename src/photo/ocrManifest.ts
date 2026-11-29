@@ -8,7 +8,7 @@ export const OCR_FILES = {
     en: { url: '/models/ocr/en_PP-OCRv5_mobile_rec.tar', name: 'en_PP-OCRv5_mobile_rec', bytes: 7854592 },
   },
   ortWasm: { bytes: 14848852 },
-  opencvJs: { bytes: 10475548 },
+  opencvJs: { bytes: 10295048 },
 }
 
 export function ocrDownloadBytes(lang: OcrLang): number {

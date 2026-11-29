@@ -5,5 +5,6 @@ registerTab({ id: 'resize', label: 'tabResize', pcOnly: false, load: () => impor
 registerTab({ id: 'meta', label: 'tabMeta', pcOnly: false, load: () => import('../tabs/meta') })
 registerTab({ id: 'face', label: 'tabFace', pcOnly: false, load: () => import('../tabs/face') })
 registerTab({ id: 'text', label: 'tabText', pcOnly: true, load: () => import('../tabs/text') })
+registerTab({ id: 'pdf', label: 'tabPdf', pcOnly: true, load: () => import('../tabs/pdf') })
 
 export default factory
