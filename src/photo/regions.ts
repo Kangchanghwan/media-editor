@@ -50,6 +50,8 @@ export class RegionLayer {
   get selected(): Box[] { return this.boxes.filter((b) => b.on) }
   setOn(id: number, on: boolean) { this.boxes = this.boxes.map((b) => (b.id === id ? { ...b, on } : b)); this.render(); this.emit() }
   toggle(id: number) { this.boxes = toggleOne(this.boxes, id); this.render(); this.emit() }
+  /** 같은 줄(group)의 박스를 한꺼번에 선택/해제 */
+  setLineOn(group: number, on: boolean) { this.boxes = this.boxes.map((b) => (b.group === group ? { ...b, on } : b)); this.render(); this.emit() }
   setAllOn(on: boolean) { this.boxes = setAll(this.boxes, on); this.render(); this.emit() }
   /** 선택 순서: 위→아래, 왼→오 */
   static reading(boxes: Box[]): Box[] {

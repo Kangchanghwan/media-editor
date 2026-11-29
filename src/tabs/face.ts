@@ -33,8 +33,21 @@ async function detectFaces(canvas: HTMLCanvasElement): Promise<Rect[]> {
       if (b) out.push({ x: b.originX + ox, y: b.originY + oy, w: b.width, h: b.height })
     }
   }
-  run(canvas, 0, 0)
   const W = canvas.width, H = canvas.height
+  // 단거리 모델은 입력이 작아서 큰 얼굴을 놓친다. 전체를 여러 배율로 줄여 각각 찾는다
+  run(canvas, 0, 0)
+  for (const side of [640, 320]) {
+    const k = side / Math.max(W, H)
+    if (k >= 1) continue
+    const sc = document.createElement('canvas')
+    sc.width = Math.max(1, Math.round(W * k)); sc.height = Math.max(1, Math.round(H * k))
+    const sctx = sc.getContext('2d')!
+    sctx.imageSmoothingQuality = 'high'
+    sctx.drawImage(canvas, 0, 0, sc.width, sc.height)
+    const n = out.length
+    run(sc, 0, 0)
+    for (let i = n; i < out.length; i++) { out[i] = { x: out[i].x / k, y: out[i].y / k, w: out[i].w / k, h: out[i].h / k } }
+  }
   if (Math.max(W, H) >= 900) {
     const tw = Math.round(W * 0.6), th = Math.round(H * 0.6)
     for (const fx of [0, 1]) for (const fy of [0, 1]) {

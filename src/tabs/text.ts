@@ -95,7 +95,9 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
       const mine = layer.boxes.filter((b) => b.group === ln.group)
       const on = mine.length > 0 && mine.every((b) => b.on)
       const cb = h('input', { type: 'checkbox', checked: on }) as HTMLInputElement
-      cb.addEventListener('change', () => { for (const b of mine) layer.setOn(b.id, cb.checked) })
+      const some = mine.some((b) => b.on)
+      cb.indeterminate = some && !on
+      cb.addEventListener('change', () => { layer.setLineOn(ln.group, cb.checked) })
       return h('label', { class: 'line-row' }, cb, h('span', {}, ln.text))
     })
     listEl.replaceChildren(h('div', { class: 'line-list' }, ...rows), h('div', { class: 'row' }, textButton(t('ocrCopyAll'), async () => {
@@ -124,7 +126,6 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
   }
 
   function syncSel() {
-    live.update(layer.selected, method, strength)
     placeBar()
     if (state === 'done') {
       const n = layer.selected.length

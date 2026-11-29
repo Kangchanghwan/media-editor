@@ -3,6 +3,7 @@ import { h, fmtBytes } from '../lib/dom'
 import { t } from '../lib/i18n'
 import { formatsFor, isDefaultOutput, resolveFormat, type OutFormat } from '../photo/settings'
 import type { TabCtx } from '../tools/photo'
+import { icon } from '../ui/icons'
 import { chip, section, slider } from '../ui/widgets'
 
 export function mount({ session, shell, preview }: TabCtx) {
@@ -81,7 +82,7 @@ export function mount({ session, shell, preview }: TabCtx) {
       section(t('targetSize'), sizeRow, customOn ? custom : null),
       section(t('longSide'), h('div', { class: 'chips' }, ...SIDES.map((s) => chip(s.label, o.maxSide === s.v, () => { session.setOutput({ maxSide: s.v }); render() })))),
       fmts.length > 1 ? section(t('outFormat'), h('div', { class: 'chips' }, ...fmts.map((f: OutFormat) => chip(f.toUpperCase(), cur === f, () => { session.setOutput({ format: f }); render() })))) : null,
-      cur === 'png' ? null : h('details', { class: 'adv' }, h('summary', {}, t('advanced')), section(null, qLabel, q)),
+      cur === 'png' ? null : h('details', { class: 'adv' }, h('summary', {}, h('span', {}, t('advanced')), icon('chevron', 16)), section(null, qLabel, q)),
     ] as (Node | null)[]).filter(Boolean) as Node[])
   }
 

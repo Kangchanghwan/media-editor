@@ -59,7 +59,7 @@ const factory: ToolFactory = (host) => {
   function renderTools() {
     tools.replaceChildren(
       h('div', { class: 'row' }, ...COLORS.map((c, i) => h('button', { class: 'swatch', 'aria-pressed': String(color === i), 'aria-label': t(c.key), title: t(c.key), style: `background:${c.v}`, onclick: () => { color = i; apply(); renderTools() } }))),
-      h('div', { class: 'row' }, ...PENS.map((p, i) => h('button', { class: 'chip pen-btn', 'aria-pressed': String(pen === i), 'aria-label': `${t('signPen')} ${i + 1}`, onclick: () => { pen = i; apply(); renderTools() } }, h('i', { style: `width:${4 + i * 3}px;height:${4 + i * 3}px` })))),
+      h('div', { class: 'row' }, ...PENS.map((p, i) => h('button', { class: 'chip pen-btn', 'aria-pressed': String(pen === i), 'aria-label': `${t('signPen')} ${i + 1}`, onclick: () => { pen = i; apply(); renderTools() } }, h('i', { style: `width:${[3, 6, 10][i]}px;height:${[3, 6, 10][i]}px` })))),
       textButton(t('signClear'), clear),
     )
     ;(tools.lastElementChild as HTMLButtonElement).disabled = pad.isEmpty()

@@ -131,7 +131,7 @@ const factory: ToolFactory = (host) => {
   function renderTimes() {
     timesEl.replaceChildren(
       timeField(t('vStart'), start, (n) => setTrim(clampTrim(n, end, duration), clampTrim(n, end, duration).start)),
-      h('span', { class: 'muted' }, fmtTime(end - start)),
+      h('span', { class: 'muted' }, t('vSelected', { len: fmtTime(end - start) })),
       timeField(t('vEnd'), end, (n) => setTrim(clampTrim(start, n, duration), clampTrim(start, n, duration).end)),
     )
   }
@@ -262,7 +262,7 @@ const factory: ToolFactory = (host) => {
       shell.setFile(name, `${vw}×${vh} · ${fmtTime(duration)} · ${fmtBytes(file.size)}`)
       shell.setTitle(t('videoTitle'))
       shell.setZoomTarget(vid, vw, vh)
-      shell.zoomEnabled(true)
+      shell.zoomEnabled(false)
       shell.strip.hidden = false
       shell.strip.replaceChildren(line, timesEl)
       paintTimeline(); renderTimes(); renderPanel(); paintPlay()

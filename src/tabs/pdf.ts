@@ -39,6 +39,8 @@ export function mount({ session, preview, panel, host, setExporter, refresh, she
   const view = h('canvas') as HTMLCanvasElement
   const overlay = h('div', { class: 'overlay', style: 'pointer-events:none' })
   session.canvas.style.display = 'none'
+  preview.style.padding = '30px'
+  shell.zoomEnabled(false)
   preview.append(view, overlay)
   const pagesEl = h('div', { class: 'pages' })
   shell.strip.hidden = false
@@ -219,6 +221,8 @@ export function mount({ session, preview, panel, host, setExporter, refresh, she
     ro.disconnect()
     setExporter(null)
     view.remove(); overlay.remove()
+    preview.style.padding = ''
+    shell.zoomEnabled(true)
     session.canvas.style.display = ''
   }
 }
