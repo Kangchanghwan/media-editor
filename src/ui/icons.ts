@@ -26,8 +26,12 @@ const P: Record<string, string> = {
 }
 export type IconName = keyof typeof P
 
+export function svgString(name: IconName, size = 20): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${P[name]}</svg>`
+}
+
 export function icon(name: IconName, size = 20): SVGElement {
   const d = document.createElement('div')
-  d.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${P[name]}</svg>`
+  d.innerHTML = svgString(name, size)
   return d.firstElementChild as SVGElement
 }

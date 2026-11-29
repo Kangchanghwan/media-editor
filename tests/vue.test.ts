@@ -61,3 +61,25 @@ describe('위젯', () => {
     expect(p.el.textContent).toContain('처리 중 42%')
   })
 })
+
+import { liveWidgetCount, releaseWidgets, sweepWidgets } from '../src/ui/vnodeHost'
+describe('위젯 해제', () => {
+  it('화면에서 빠진 위젯은 sweep 으로 unmount 된다', () => {
+    const host = document.createElement('div'); document.body.append(host)
+    const el = primaryButton('x', () => {})
+    host.append(el)
+    expect(el.querySelector('button')).not.toBeNull()
+    host.replaceChildren()
+    sweepWidgets(true)
+    expect(el.childElementCount).toBe(0)
+  })
+  it('releaseWidgets 는 지정한 영역 안의 위젯을 해제한다', () => {
+    const host = document.createElement('div'); document.body.append(host)
+    const el = segment([['a', 'A']], 'a', () => {})
+    host.append(el)
+    const before = liveWidgetCount()
+    releaseWidgets(host)
+    expect(el.childElementCount).toBe(0)
+    expect(liveWidgetCount()).toBe(before - 1)
+  })
+})

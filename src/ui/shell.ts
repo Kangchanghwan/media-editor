@@ -2,6 +2,7 @@ import { createApp, reactive } from 'vue'
 import { clampZoom, displaySize, stepZoom } from '../lib/zoom'
 import type { IconName } from './icons'
 import ShellView from './ShellView.vue'
+import { releaseWidgets } from './vnodeHost'
 
 export interface ShellItem { id: string; label: string; icon: IconName }
 export interface HistoryCtl { canUndo: boolean; canRedo: boolean; undo(): void; redo(): void }
@@ -91,8 +92,8 @@ export function createShell(root: HTMLElement, opts: { download: boolean } = { d
     select(id) { state.active = id },
     setTitle(s) { state.title = s },
     setSummary(main, sub, warn) { state.summary = main == null ? null : { main, sub: sub ?? null, warn: !!warn } },
-    setPrimary(node) { foot.replaceChildren(...(node ? [node] : [])) },
-    resetPanel() { pbody.replaceChildren(); strip.replaceChildren(); strip.hidden = true; shell.setSummary(null); shell.setPrimary(null); shell.setTitle(''); shell.busy(false) },
+    setPrimary(node) { releaseWidgets(foot); foot.replaceChildren(...(node ? [node] : [])) },
+    resetPanel() { releaseWidgets(pbody); releaseWidgets(strip); releaseWidgets(foot); pbody.replaceChildren(); strip.replaceChildren(); strip.hidden = true; shell.setSummary(null); shell.setPrimary(null); shell.setTitle(''); shell.busy(false) },
     setFile(name, size) { state.name = name; state.size = size },
     setHistory(ctl) { history = ctl; shell.refreshHistory() },
     refreshHistory() { state.canUndo = !!history?.canUndo; state.canRedo = !!history?.canRedo },
@@ -106,7 +107,7 @@ export function createShell(root: HTMLElement, opts: { download: boolean } = { d
     busy(on) { state.busy = on },
     panelPhone(v) { state.panelDesktopOnly = !v },
     showNote(text) { state.note = text ?? '' },
-    destroy() { ro.disconnect(); app.unmount(); host.remove() },
+    destroy() { releaseWidgets(el); ro.disconnect(); app.unmount(); host.remove() },
   }
   return shell
 }

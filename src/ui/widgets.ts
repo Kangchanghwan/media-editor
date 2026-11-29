@@ -1,17 +1,9 @@
-import { defineComponent, h as vh, reactive, render, type VNode } from 'vue'
+import { defineComponent, h as vh, reactive } from 'vue'
 import { h } from '../lib/dom'
 import { t } from '../lib/i18n'
-import { ElButton, ElIcon } from './epCore'
-import { EP_ICONS } from './epIcons'
+import { ElButton } from './epCore'
+import { vnodeEl } from './vnodeHost'
 import { ElCard, ElCheckbox, ElCollapse, ElCollapseItem, ElEmpty, ElInputNumber, ElProgress, ElResult, ElSegmented, ElSlider, ElSwitch } from './epWidgets'
-
-/** Vue vnode(렌더 함수, 런타임 템플릿 컴파일 없음)를 DOM 요소로 만든다 */
-export function vnodeEl(vnode: VNode): HTMLElement {
-  const d = document.createElement('div')
-  d.style.display = 'contents'
-  render(vnode, d)
-  return d
-}
 
 export function section(label: string | null, ...children: (Node | null | false)[]) {
   return h('div', { class: 'sect' }, label ? h('div', { class: 'sect-label' }, label) : null, ...children)
@@ -98,4 +90,4 @@ export function stateOk(text: string) {
 export function emptyState(text: string) {
   return vnodeEl(vh(ElEmpty, { description: text, imageSize: 64 }))
 }
-export { EP_ICONS, ElIcon }
+export { vnodeEl }

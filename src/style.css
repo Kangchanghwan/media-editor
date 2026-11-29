@@ -4,9 +4,9 @@
 html, body { margin:0; --el-font-family:system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; height:100%; background:var(--bg); color:var(--fg); font:14px/1.45 system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
 #app { height:100%; display:flex; flex-direction:column; }
 button, select, input { font:inherit; color:inherit; }
-button:not(.el-button) { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:0 12px; cursor:pointer; min-height:36px; }
-button:not(.el-button):hover:not(:disabled) { border-color:var(--accent); }
-button:not(.el-button):disabled { opacity:.45; cursor:default; }
+:where(button:not(.el-button)) { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:0 12px; cursor:pointer; min-height:36px; }
+:where(button:not(.el-button):hover:not(:disabled)) { border-color:var(--accent); }
+:where(button:not(.el-button):disabled) { opacity:.45; cursor:default; }
 button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 button.primary { background:var(--accent); border-color:var(--accent); color:var(--accent-fg); font-weight:600; }
 button.block { width:100%; }
@@ -214,3 +214,11 @@ details.adv[open] > summary { margin-bottom:10px; }
   .no-rail .el-menu.rail { display:none; }
 }
 .el-input-number input[type=number] { background:transparent; border:0; min-height:0; padding:0 8px; border-radius:0; }
+
+.svg-icon { display:inline-flex; align-items:center; justify-content:center; line-height:0; }
+.el-menu.rail .el-menu-item .svg-icon { margin:0; }
+.float-bar { background:var(--el-bg-color-overlay); border-color:var(--el-border-color); color:var(--el-text-color-primary); }
+.float-bar button { color:var(--el-text-color-primary); }
+.float-bar button:hover:not(:disabled) { background:var(--el-fill-color); }
+html.dark .box.word.off { background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.4); }
+html.dark .box.word.on { background:color-mix(in srgb, var(--el-color-primary) 40%, transparent); border:1px solid var(--el-color-primary-light-3); }
