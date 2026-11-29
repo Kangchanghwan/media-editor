@@ -229,3 +229,5 @@ html.dark .box.word.on { background:color-mix(in srgb, var(--el-color-primary) 4
 .box.ell.off { background:transparent; }
 .badge.badge-ell { transform:translate(-50%,-50%); border-radius:9px; }
 .box-x.box-x-ell { right:auto; transform:translate(-50%,-50%); }
+
+.view-toggle { position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:5; width:min(280px, calc(100% - 24px)); }

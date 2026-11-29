@@ -1,13 +1,11 @@
 import { h } from '../lib/dom'
 import { t } from '../lib/i18n'
 import { joinReading, splitLineIntoWords } from '../lib/ocrWords'
-import { applyEffect, type Method } from '../photo/effects'
-import { createLivePreview } from '../photo/livePreview'
 import * as ocr from '../photo/ocr'
 import { ocrDownloadMB, type OcrLang } from '../photo/ocrManifest'
 import { RegionLayer } from '../photo/regions'
 import type { TabCtx } from '../tools/photo'
-import { checkbox, chip, consentCard, primaryButton, progressBlock, section, segment, slider, textButton, toggle } from '../ui/widgets'
+import { checkbox, chip, consentCard, primaryButton, progressBlock, section, textButton } from '../ui/widgets'
 
 async function copyText(text: string) {
   try {
@@ -21,12 +19,10 @@ async function copyText(text: string) {
   }
 }
 
+/** OCR: 글자 인식과 복사만 한다. 사진은 바꾸지 않는다 */
 export function mount({ session, preview, panel, host, shell }: TabCtx) {
-  const live = createLivePreview(shell, session, preview)
-  const layer = new RegionLayer(preview, live.canvas, 'words')
+  const layer = new RegionLayer(preview, session.canvas, 'words')
   let lang: OcrLang = host.params.lang === 'en' ? 'en' : 'ko'
-  let method: Method = 'fill'
-  let strength = 1
   let alive = true
   let runId = 0
   let state: 'consent' | 'busy' | 'done' | 'error' = ocr.isLoaded(lang) ? 'busy' : 'consent'
@@ -38,37 +34,26 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
   const langRow = h('div', { class: 'chips' })
   const stateEl = h('div', { class: 'sect' })
   const listEl = h('div', { class: 'sect' })
-  const optsEl = h('div', { class: 'sect' })
-  panel.append(section(null, langRow), stateEl, listEl, optsEl)
+  panel.append(section(null, langRow), stateEl, listEl)
 
-  // ---- 떠 있는 동작 막대
+  // ---- 떠 있는 동작 막대: 복사만
   const copyBtn = h('button', {}, t('ocrCopy'))
-  const hideBtn = h('button', {}, t('ocrHide'))
-  const bar = h('div', { class: 'float-bar', hidden: true }, copyBtn, hideBtn)
+  const bar = h('div', { class: 'float-bar', hidden: true }, copyBtn)
   preview.append(bar)
 
   const labelled = () => layer.selected.filter((b) => b.label)
+  const asWords = (bs: ReturnType<typeof labelled>) => bs.map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h, text: b.label! }))
   async function doCopy() {
-    const sel = labelled().map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h, text: b.label! }))
+    const sel = asWords(labelled())
     if (!sel.length) return
     await copyText(joinReading(sel))
     host.toast(t('ocrCopied'))
   }
-  function doHide() {
-    const sel = layer.selected
-    if (!sel.length) return
-    session.edit((ctx) => { for (const b of sel) applyEffect(ctx, b, method, strength) })
-    layer.clear(); lines = []
-    live.update([], method, strength, true)
-    renderAll()
-  }
   copyBtn.addEventListener('click', () => void doCopy())
-  hideBtn.addEventListener('click', doHide)
   bar.addEventListener('pointerdown', (e) => e.stopPropagation())
 
   function placeBar() {
-    const sel = labelled()
-    const r = layer.drawEnabled ? null : layer.contentRect(sel)
+    const r = layer.contentRect(labelled())
     bar.hidden = !r
     if (!r) return
     const bh = 38
@@ -80,15 +65,6 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
     langRow.replaceChildren(...([['ko', '한국어'], ['en', 'English']] as [OcrLang, string][]).map(([l, n]) => chip(n, lang === l, () => { lang = l; renderLang(); void start() }, state === 'busy')))
   }
 
-  function renderOpts() {
-    optsEl.replaceChildren(
-      section(null, segment<Method>([['blur', t('methodBlur')], ['mosaic', t('methodMosaic')], ['fill', t('methodFill')]], method, (m) => { method = m; renderOpts(); syncSel() })),
-      ...(method === 'fill' ? [] : [section(t('strength'), slider(50, 200, Math.round(strength * 100), (v) => { strength = v / 100; syncSel() }, 10))]),
-      h('div', { class: 'hint' }, t('safestHint')),
-      toggle(t('drawArea'), layer.drawEnabled, (v) => { layer.drawEnabled = v; syncSel() }),
-    )
-  }
-
   function renderList() {
     if (!lines.length) { listEl.replaceChildren(); return }
     const rows = lines.map((ln) => {
@@ -98,14 +74,22 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
       return h('div', { class: 'line-row' }, checkbox(ln.text, on, some && !on, (v) => layer.setLineOn(ln.group, v)))
     })
     listEl.replaceChildren(h('div', { class: 'line-list' }, ...rows), h('div', { class: 'row' }, textButton(t('ocrCopyAll'), async () => {
-      await copyText(joinReading(layer.boxes.filter((b) => b.label).map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h, text: b.label! }))))
+      await copyText(joinReading(asWords(layer.boxes.filter((b) => b.label))))
       host.toast(t('ocrCopied'))
     })))
   }
 
+  /** 선택된 단어가 걸친 줄 수 */
+  const selectedLines = () => new Set(labelled().map((b) => b.group)).size
+
+  function renderPrimary() {
+    if (state !== 'done') { shell.setPrimary(null); return }
+    const n = selectedLines()
+    shell.setPrimary(primaryButton(n ? t('copyLines', { n }) : t('ocrCopy'), () => void doCopy(), n === 0))
+  }
+
   function renderState() {
     stateEl.replaceChildren()
-    shell.setPrimary(null)
     if (state === 'consent') {
       stateEl.append(consentCard(t('ocrConsent', { mb: ocrDownloadMB(lang) }), () => void start()))
     } else if (state === 'busy') {
@@ -116,23 +100,12 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
     } else if (!layer.boxes.length && !lines.length) {
       stateEl.append(h('div', { class: 'muted' }, t('ocrNone')))
     }
-    if (state === 'done' || state === 'error') {
-      const n = layer.selected.length
-      shell.setPrimary(primaryButton(n ? `${t('ocrHide')} (${n})` : t('ocrHide'), doHide, n === 0))
-    }
+    renderPrimary()
   }
 
-  function syncSel() {
-    live.update([], method, strength) // 원본만 그린다 (선택 표시는 오버레이가 담당, 효과 미리보기는 하지 않음)
-    placeBar()
-    if (state === 'done') {
-      const n = layer.selected.length
-      shell.setPrimary(primaryButton(n ? `${t('ocrHide')} (${n})` : t('ocrHide'), doHide, n === 0))
-      renderList()
-    }
-  }
+  function syncSel() { placeBar(); renderPrimary(); if (state === 'done') renderList() }
   layer.onChange(syncSel)
-  function renderAll() { renderLang(); renderState(); renderList(); renderOpts(); placeBar() }
+  function renderAll() { renderLang(); renderState(); renderList(); placeBar() }
 
   async function start() {
     const my = ++runId
@@ -162,5 +135,5 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
 
   renderAll()
   if (state === 'busy') void start()
-  return () => { alive = false; runId++; layer.destroy(); live.destroy(); bar.remove(); shell.setPrimary(null); shell.busy(false) }
+  return () => { alive = false; runId++; layer.destroy(); bar.remove(); shell.setPrimary(null); shell.busy(false) }
 }

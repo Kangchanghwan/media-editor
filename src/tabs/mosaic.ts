@@ -1,3 +1,4 @@
+import { CompareView } from '../photo/compare'
 import { h } from '../lib/dom'
 import { t } from '../lib/i18n'
 import { ellipseBounds, faceEllipse } from '../lib/faceShape'
@@ -22,6 +23,8 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
   const brush = new MaskLayer(preview, live.canvas, session.width, session.height)
   const phone = host.params.device === 'phone'
   const lang: OcrLang = host.params.lang === 'en' ? 'en' : 'ko'
+  type ViewMode = 'after' | 'compare' | 'before'
+  let viewMode: ViewMode = 'after'
   let scope: 'region' | 'all' = 'region'
   let tool: 'rect' | 'brush' | 'erase' = 'rect'
   let method: Method = 'mosaic'
@@ -54,9 +57,43 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
     const ctx = live.canvas.getContext('2d', { willReadFrequently: true })!
     if (live.canvas.width !== session.width || live.canvas.height !== session.height) { live.canvas.width = session.width; live.canvas.height = session.height }
     const res = renderMosaic(session.canvas, { scopeAll: scope === 'all', rects: rects(), ellipses: ellipses(), brush: brushOn() ? brush.fullMask() : null, method, percent })
-    if (res) ctx.putImageData(res, 0, 0)
+    if (res && viewMode !== 'before') ctx.putImageData(res, 0, 0)
     else ctx.drawImage(session.canvas, 0, 0)
+    if (viewMode === 'compare') fillCompare()
   }
+
+  // ---- 처리 전/후 보기: 처리 후 | 비교(슬라이더) | 원본
+  const origCopy = document.createElement('canvas')
+  const resCopy = document.createElement('canvas')
+  let cmpView: CompareView | null = null
+  function fillCompare() {
+    for (const c of [origCopy, resCopy]) { c.width = session.width; c.height = session.height }
+    origCopy.getContext('2d')!.drawImage(session.canvas, 0, 0)
+    resCopy.getContext('2d')!.drawImage(live.canvas, 0, 0)
+  }
+  function setView(m: ViewMode) {
+    viewMode = m
+    const wasCompare = !!cmpView
+    if (m === 'compare') {
+      if (!cmpView) {
+        cmpView = new CompareView(origCopy, resCopy, true)
+        preview.append(cmpView.el)
+        live.canvas.style.display = 'none'
+      }
+      shell.setZoomTarget(cmpView.el, session.width, session.height)
+    } else if (wasCompare) {
+      cmpView!.el.remove(); cmpView = null
+      live.canvas.style.display = ''
+      shell.setZoomTarget(live.canvas, session.width, session.height)
+    }
+    applyMode()
+    redraw()
+  }
+  const viewEl = h('div', { class: 'view-toggle' })
+  function renderViewToggle() {
+    viewEl.replaceChildren(segment<ViewMode>([['after', t('cmpAfter')], ['compare', t('cmpCompare')], ['before', t('cmpBefore')]], viewMode, (v) => { setView(v); renderViewToggle() }))
+  }
+  shell.stage.parentElement!.append(viewEl)
   const brushOn = () => scope === 'region' && brush.canUndo
   function schedule() { clearTimeout(timer); timer = window.setTimeout(() => { redraw(); renderApply() }, 50) }
 
@@ -85,13 +122,14 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
   }
   function applyMode() {
     const region = scope === 'region'
+    const editing = viewMode === 'after'
     regionBox.hidden = !region
-    layer.setVisible(region); brush.setVisible(region)
-    layer.drawEnabled = region && tool === 'rect'
-    layer.setInteractive(region && tool === 'rect')
+    layer.setVisible(region && editing); brush.setVisible(region && editing)
+    layer.drawEnabled = region && editing && tool === 'rect'
+    layer.setInteractive(region && editing && tool === 'rect')
     brush.tool = tool === 'erase' ? 'erase' : 'brush'
     brush.diameter = pctToPx(brushPct, session.width, session.height, 2)
-    brush.setActive(region && tool !== 'rect')
+    brush.setActive(region && editing && tool !== 'rect')
   }
   function renderMethod() {
     methodEl.replaceChildren(
@@ -176,6 +214,6 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
   })
   const off = session.onChange(() => { schedule(); shell.refreshHistory() })
 
-  renderScope(); renderTool(); renderDetect(); renderMethod(); renderStatus(); applyMode(); redraw(); renderApply()
-  return () => { alive = false; off(); clearTimeout(timer); layer.destroy(); brush.destroy(); live.destroy(); shell.setPrimary(null); shell.busy(false) }
+  renderViewToggle(); renderScope(); renderTool(); renderDetect(); renderMethod(); renderStatus(); applyMode(); redraw(); renderApply()
+  return () => { alive = false; viewEl.remove(); cmpView?.el.remove(); off(); clearTimeout(timer); layer.destroy(); brush.destroy(); live.destroy(); shell.setPrimary(null); shell.busy(false) }
 }

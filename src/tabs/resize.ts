@@ -1,4 +1,4 @@
-import { resultClip, splitFraction } from '../lib/compare'
+import { CompareView } from '../photo/compare'
 import { h, fmtBytes } from '../lib/dom'
 import { t } from '../lib/i18n'
 import { formatsFor, isDefaultOutput, resolveFormat, type OutFormat } from '../photo/settings'
@@ -10,39 +10,24 @@ export function mount({ session, shell, preview }: TabCtx) {
   let timer: number | undefined
   let customOn = false
   let lastQuality = 92
-  let split = 0.5
   let url = ''
 
   // ---- 캔버스: 전후 비교
   const orig = document.createElement('canvas')
   orig.width = session.canvas.width; orig.height = session.canvas.height
   orig.getContext('2d')!.drawImage(session.canvas, 0, 0)
-  const resImg = h('img', { alt: '', draggable: false, hidden: true }) as HTMLImageElement
-  const line = h('div', { class: 'split', hidden: true })
-  const lblL = h('span', { class: 'lbl l', hidden: true }, t('cmpOriginal'))
-  const lblR = h('span', { class: 'lbl r', hidden: true }, t('cmpResult'))
-  const cmp = h('div', { class: 'cmp' }, orig, resImg, line, lblL, lblR)
+  const resImg = h('img', { alt: '', draggable: false }) as HTMLImageElement
+  const view = new CompareView(orig, resImg)
+  const cmp = view.el
   session.canvas.style.display = 'none'
   preview.append(cmp)
   shell.setZoomTarget(cmp, session.canvas.width, session.canvas.height)
-  function paintSplit() {
-    resImg.style.clipPath = resultClip(split)
-    line.style.left = split * 100 + '%'
-  }
-  let dragging = false
-  const move = (e: PointerEvent) => { const r = cmp.getBoundingClientRect(); split = splitFraction(e.clientX, r.left, r.width); paintSplit() }
-  cmp.addEventListener('pointerdown', (e) => { if (resImg.hidden) return; dragging = true; cmp.setPointerCapture(e.pointerId); move(e) })
-  cmp.addEventListener('pointermove', (e) => { if (dragging) move(e) })
-  const end = () => { dragging = false }
-  cmp.addEventListener('pointerup', end)
-  cmp.addEventListener('pointercancel', end)
-  paintSplit()
 
   function showResult(blob: Blob | null) {
     if (url) URL.revokeObjectURL(url)
     url = ''
     const on = !!blob
-    resImg.hidden = line.hidden = lblL.hidden = lblR.hidden = !on
+    view.setResultVisible(on)
     if (blob) { url = URL.createObjectURL(blob); resImg.src = url }
   }
 
