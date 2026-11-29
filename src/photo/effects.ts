@@ -2,8 +2,8 @@ export type Method = 'blur' | 'mosaic' | 'fill'
 export interface Rect { x: number; y: number; w: number; h: number }
 
 /** 박스 크기에 비례해 강해진다 (짧은 변 기준) */
-export function blurRadius(r: Rect): number { return Math.max(4, Math.round(Math.min(r.w, r.h) / 5)) }
-export function mosaicBlock(r: Rect): number { return Math.max(6, Math.round(Math.min(r.w, r.h) / 8)) }
+export function blurRadius(r: Rect, k = 1): number { return Math.max(4, Math.round((Math.min(r.w, r.h) / 5) * k)) }
+export function mosaicBlock(r: Rect, k = 1): number { return Math.max(6, Math.round((Math.min(r.w, r.h) / 8) * k)) }
 
 export function clampRect(r: Rect, w: number, h: number): Rect {
   const x = Math.max(0, Math.floor(r.x))
@@ -34,7 +34,8 @@ export function expandRect(r: Rect, ratio: number): Rect {
   return { x: r.x - dx, y: r.y - dy, w: r.w + dx * 2, h: r.h + dy * 2 }
 }
 
-export function applyEffect(ctx: CanvasRenderingContext2D, rect: Rect, method: Method) {
+/** strength: 1 이 기본 강도(박스 크기에 비례), 0.5~2 로 줄이고 키운다 */
+export function applyEffect(ctx: CanvasRenderingContext2D, rect: Rect, method: Method, strength = 1) {
   const cv = ctx.canvas
   const r = clampRect(rect, cv.width, cv.height)
   if (r.w < 1 || r.h < 1) return
@@ -43,7 +44,7 @@ export function applyEffect(ctx: CanvasRenderingContext2D, rect: Rect, method: M
     return
   }
   if (method === 'mosaic') {
-    const b = mosaicBlock(r)
+    const b = mosaicBlock(r, strength)
     const sw = Math.max(1, Math.ceil(r.w / b)), sh = Math.max(1, Math.ceil(r.h / b))
     const small = document.createElement('canvas')
     small.width = sw; small.height = sh
@@ -58,7 +59,7 @@ export function applyEffect(ctx: CanvasRenderingContext2D, rect: Rect, method: M
     return
   }
   // blur
-  const rad = blurRadius(r)
+  const rad = blurRadius(r, strength)
   const pad = rad * 3
   const e = clampRect({ x: r.x - pad, y: r.y - pad, w: r.w + pad * 2, h: r.h + pad * 2 }, cv.width, cv.height)
   const copy = document.createElement('canvas')

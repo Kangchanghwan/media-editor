@@ -20,3 +20,12 @@ describe('가리기 효과 수치', () => {
   })
   it('expandRect', () => { expect(expandRect({ x: 10, y: 10, w: 10, h: 10 }, 0.2)).toEqual({ x: 8, y: 8, w: 14, h: 14 }) })
 })
+
+describe('강도 배율', () => {
+  it('기본값 1 은 기존 값과 같고 키우면 강해진다', () => {
+    const r = { x: 0, y: 0, w: 200, h: 200 }
+    expect(blurRadius(r, 1)).toBe(blurRadius(r))
+    expect(blurRadius(r, 2)).toBeGreaterThan(blurRadius(r))
+    expect(mosaicBlock(r, 0.5)).toBeLessThan(mosaicBlock(r))
+  })
+})
