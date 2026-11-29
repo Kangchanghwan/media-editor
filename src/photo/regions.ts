@@ -3,7 +3,7 @@ import { pick, selectInRect, setAll, toggleOne } from '../lib/sel'
 import { icon } from '../ui/icons'
 import type { Rect } from './effects'
 
-export interface Box extends Rect { id: number; on: boolean; label?: string; num?: number }
+export interface Box extends Rect { id: number; on: boolean; label?: string; num?: number; group?: number }
 /** toggle: 얼굴처럼 누르면 선택/해제, words: 글자처럼 끌어서 범위 선택 */
 export type LayerMode = 'toggle' | 'words'
 
@@ -37,7 +37,7 @@ export class RegionLayer {
   onChange(fn: () => void) { this.listeners.add(fn) }
   private emit() { this.listeners.forEach((f) => f()) }
 
-  setBoxes(rects: (Rect & { label?: string })[], on = true) {
+  setBoxes(rects: (Rect & { label?: string; group?: number })[], on = true) {
     this.boxes = rects.map((r, i) => ({ ...r, id: ++this.seq, on, num: i + 1 }))
     this.render(); this.emit()
   }
