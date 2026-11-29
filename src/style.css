@@ -183,3 +183,4 @@ details.adv[open] > summary { margin-bottom:8px; }
   .zoombar { display:none; }
   .face-grid { grid-template-columns:repeat(auto-fill, minmax(56px, 1fr)); }
 }
+.preview > .sign-wrap { flex:1; min-width:0; margin:-12px; }
