@@ -230,4 +230,12 @@ html.dark .box.word.on { background:color-mix(in srgb, var(--el-color-primary) 4
 .badge.badge-ell { transform:translate(-50%,-50%); border-radius:9px; }
 .box-x.box-x-ell { right:auto; transform:translate(-50%,-50%); }
 
-.view-toggle { position:absolute; top:10px; left:50%; transform:translateX(-50%); z-index:5; width:min(280px, calc(100% - 24px)); }
+
+/* 모자이크: 전후 비교 손잡이 + 아래 안내 */
+.cmp .split.handle { border-left:2px solid #fff; z-index:6; cursor:ew-resize; touch-action:none; pointer-events:auto; }
+.cmp .split.handle::before { content:""; position:absolute; top:0; bottom:0; left:-14px; width:28px; }
+.cmp .split.handle::after { display:none; }
+.cmp .split .knob { position:absolute; left:-15px; top:50%; width:28px; height:28px; margin-top:-14px; border-radius:50%; background:var(--accent); border:2px solid #fff; color:#fff; font-size:13px; line-height:24px; text-align:center; box-sizing:border-box; letter-spacing:-1px; }
+.cmp .lbl { z-index:2; pointer-events:none; }
+.canvas-hint { position:absolute; bottom:8px; left:50%; transform:translateX(-50%); z-index:5; max-width:calc(100% - 24px); padding:4px 10px; border-radius:8px; background:rgba(0,0,0,.6); color:#fff; font-size:12px; text-align:center; pointer-events:none; }
+.canvas-hint[hidden] { display:none; }

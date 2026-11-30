@@ -11,14 +11,21 @@ export class CompareView {
   private split = 0.5
   private dragging = false
 
-  constructor(private orig: HTMLElement, private res: HTMLElement, resultVisible = false) {
+  /** handleOnly: 둥근 손잡이로만 끈다(그 위에 선택 영역을 그릴 때). labels 로 라벨 글자를 바꾼다 */
+  constructor(private orig: HTMLElement, private res: HTMLElement, resultVisible = false, opts: { handleOnly?: boolean; labels?: [string, string] } = {}) {
+    if (opts.labels) { this.lblL.textContent = opts.labels[0]; this.lblR.textContent = opts.labels[1] }
+    if (opts.handleOnly) {
+      this.line.classList.add('handle'); this.line.setAttribute('aria-label', t('dragDivider'))
+      this.line.append(h('span', { class: 'knob' }, '‹›'))
+    }
     this.el = h('div', { class: 'cmp' }, orig, res, this.line, this.lblL, this.lblR)
+    const drag = opts.handleOnly ? this.line : this.el
     const move = (e: PointerEvent) => { const r = this.el.getBoundingClientRect(); this.split = splitFraction(e.clientX, r.left, r.width); this.paint() }
-    this.el.addEventListener('pointerdown', (e) => { if (this.res.hidden) return; this.dragging = true; this.el.setPointerCapture(e.pointerId); move(e) })
-    this.el.addEventListener('pointermove', (e) => { if (this.dragging) move(e) })
+    drag.addEventListener('pointerdown', (e) => { if (this.res.hidden) return; e.stopPropagation(); this.dragging = true; drag.setPointerCapture(e.pointerId); move(e) })
+    drag.addEventListener('pointermove', (e) => { if (this.dragging) move(e) })
     const end = () => { this.dragging = false }
-    this.el.addEventListener('pointerup', end)
-    this.el.addEventListener('pointercancel', end)
+    drag.addEventListener('pointerup', end)
+    drag.addEventListener('pointercancel', end)
     this.setResultVisible(resultVisible)
     this.paint()
   }

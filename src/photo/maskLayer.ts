@@ -12,17 +12,17 @@ export class MaskLayer {
   private last: { x: number; y: number } | null = null
   private ms: { w: number; h: number; k: number }
   version = 0
-  tool: 'brush' | 'erase' = 'brush'
-  /** 지름(원본 픽셀) */
-  diameter = 40
+  /** 지름(원본 픽셀). 고정값 */
+  readonly diameter: number
   private cache: { v: number; m: Uint8Array } | null = null
 
   constructor(private preview: HTMLElement, private canvas: HTMLCanvasElement, private imgW: number, private imgH: number) {
     this.ms = maskSize(imgW, imgH)
+    this.diameter = Math.max(8, Math.round(Math.max(imgW, imgH) * 0.04))
     this.mask = h('canvas', { class: 'mask-layer' }) as HTMLCanvasElement
     this.mask.width = this.ms.w; this.mask.height = this.ms.h
     this.ctx = this.mask.getContext('2d', { willReadFrequently: true })!
-    this.mask.style.cssText = 'position:absolute;touch-action:none;opacity:0;pointer-events:none;cursor:crosshair'
+    this.mask.style.cssText = 'position:absolute;touch-action:none;opacity:.45;pointer-events:none;cursor:crosshair'
     preview.append(this.mask)
     this.ro = new ResizeObserver(() => this.layout())
     this.ro.observe(preview); this.ro.observe(canvas)
@@ -36,8 +36,8 @@ export class MaskLayer {
   onChange(fn: () => void) { this.listeners.add(fn) }
   private emit() { this.version++; this.cache = null; this.listeners.forEach((f) => f()) }
 
-  /** 브러시/지우개를 쓰는 중이면 마스크를 보이고 입력을 받는다 */
-  setActive(on: boolean) { this.mask.style.pointerEvents = on ? 'auto' : 'none'; this.mask.style.opacity = on ? '0.4' : '0' }
+  /** 브러시를 쓰는 중이면 입력을 받는다. 칠한 곳은 항상 반투명 빨강으로 보인다 */
+  setActive(on: boolean) { this.mask.style.pointerEvents = on ? 'auto' : 'none'; this.mask.style.opacity = on ? '0.45' : '0.45' }
   setVisible(on: boolean) { this.mask.style.display = on ? '' : 'none' }
 
   layout() {
@@ -53,8 +53,7 @@ export class MaskLayer {
   private stroke(a: { x: number; y: number }, b: { x: number; y: number }) {
     const c = this.ctx
     c.save()
-    c.globalCompositeOperation = this.tool === 'erase' ? 'destination-out' : 'source-over'
-    c.strokeStyle = c.fillStyle = '#4c8dff'
+    c.strokeStyle = c.fillStyle = '#ff3b30'
     c.lineCap = c.lineJoin = 'round'
     c.lineWidth = Math.max(1, this.diameter * this.ms.k)
     c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x + 0.01, b.y); c.stroke()
