@@ -4,6 +4,9 @@ import { maskSize, thresholdAlpha, maskCovered } from '../lib/mosaicMask'
 /** 브러시로 칠한 영역(마스크). 저해상도 캔버스에 칠하고, 한 획이 끝날 때마다 되돌리기 스냅샷을 쌓는다 */
 export class MaskLayer {
   readonly mask: HTMLCanvasElement
+  /** 눈에 보이는 빨간 칠 (mask 는 입력만 받고 투명). 분할선 왼쪽(원본)에만 보이게 잘린다 */
+  readonly shown: HTMLCanvasElement
+  private shownCtx: CanvasRenderingContext2D
   private ctx: CanvasRenderingContext2D
   private undoStack: ImageData[] = []
   private redoStack: ImageData[] = []
@@ -22,8 +25,11 @@ export class MaskLayer {
     this.mask = h('canvas', { class: 'mask-layer' }) as HTMLCanvasElement
     this.mask.width = this.ms.w; this.mask.height = this.ms.h
     this.ctx = this.mask.getContext('2d', { willReadFrequently: true })!
-    this.mask.style.cssText = 'position:absolute;touch-action:none;opacity:.45;pointer-events:none;cursor:crosshair'
-    preview.append(this.mask)
+    this.mask.style.cssText = 'position:absolute;touch-action:none;opacity:0;pointer-events:none;cursor:crosshair'
+    this.shown = h('canvas', { class: 'mask-shown' }) as HTMLCanvasElement
+    this.shown.width = this.ms.w; this.shown.height = this.ms.h
+    this.shownCtx = this.shown.getContext('2d')!
+    preview.append(this.shown, this.mask)
     this.ro = new ResizeObserver(() => this.layout())
     this.ro.observe(preview); this.ro.observe(canvas)
     this.mask.addEventListener('pointerdown', (e) => this.down(e))
@@ -37,13 +43,15 @@ export class MaskLayer {
   private emit() { this.version++; this.cache = null; this.listeners.forEach((f) => f()) }
 
   /** 브러시를 쓰는 중이면 입력을 받는다. 칠한 곳은 항상 반투명 빨강으로 보인다 */
-  setActive(on: boolean) { this.mask.style.pointerEvents = on ? 'auto' : 'none'; this.mask.style.opacity = on ? '0.45' : '0.45' }
-  setVisible(on: boolean) { this.mask.style.display = on ? '' : 'none' }
+  setActive(on: boolean) { this.mask.style.pointerEvents = on ? 'auto' : 'none' }
+  setVisible(on: boolean) { this.mask.style.display = this.shown.style.display = on ? '' : 'none' }
+  setClip(frac: number) { this.shown.style.clipPath = `inset(0 ${((1 - frac) * 100).toFixed(2)}% 0 0)` }
+  private sync() { this.shownCtx.clearRect(0, 0, this.ms.w, this.ms.h); this.shownCtx.drawImage(this.mask, 0, 0) }
 
   layout() {
     const p = this.preview.getBoundingClientRect()
     const c = this.canvas.getBoundingClientRect()
-    Object.assign(this.mask.style, { left: c.left - p.left + this.preview.scrollLeft + 'px', top: c.top - p.top + this.preview.scrollTop + 'px', width: c.width + 'px', height: c.height + 'px' })
+    for (const el of [this.mask, this.shown]) Object.assign(el.style, { left: c.left - p.left + this.preview.scrollLeft + 'px', top: c.top - p.top + this.preview.scrollTop + 'px', width: c.width + 'px', height: c.height + 'px' })
   }
 
   private pos(e: PointerEvent) {
@@ -57,7 +65,7 @@ export class MaskLayer {
     c.lineCap = c.lineJoin = 'round'
     c.lineWidth = Math.max(1, this.diameter * this.ms.k)
     c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x + 0.01, b.y); c.stroke()
-    c.restore()
+    c.restore(); this.sync()
   }
   private down(e: PointerEvent) {
     e.preventDefault()
@@ -82,15 +90,15 @@ export class MaskLayer {
     const s = this.undoStack.pop()
     if (!s) return false
     this.redoStack.push(this.ctx.getImageData(0, 0, this.ms.w, this.ms.h))
-    this.ctx.putImageData(s, 0, 0); this.emit(); return true
+    this.ctx.putImageData(s, 0, 0); this.sync(); this.emit(); return true
   }
   redo(): boolean {
     const s = this.redoStack.pop()
     if (!s) return false
     this.undoStack.push(this.ctx.getImageData(0, 0, this.ms.w, this.ms.h))
-    this.ctx.putImageData(s, 0, 0); this.emit(); return true
+    this.ctx.putImageData(s, 0, 0); this.sync(); this.emit(); return true
   }
-  clear() { this.ctx.clearRect(0, 0, this.ms.w, this.ms.h); this.undoStack = []; this.redoStack = []; this.emit() }
+  clear() { this.ctx.clearRect(0, 0, this.ms.w, this.ms.h); this.undoStack = []; this.redoStack = []; this.sync(); this.emit() }
 
   hasPaint(): boolean { return maskCovered(this.fullMask()) }
   /** 원본 크기 마스크 (0/255). 칠한 게 없으면 null */

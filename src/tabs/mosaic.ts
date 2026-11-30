@@ -33,8 +33,10 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
   session.canvas.style.display = 'none'
   preview.append(cmp.el)
   shell.setZoomTarget(cmp.el, session.width, session.height)
-  const layer = new RegionLayer(preview, res, 'toggle')
+  const layer = new RegionLayer(preview, res, 'toggle', true)
   const brush = new MaskLayer(preview, res, session.width, session.height)
+  cmp.onPaint = (f) => { layer.setFillClip(f); brush.setClip(f) }
+  cmp.paint()
   const hintEl = h('div', { class: 'canvas-hint', hidden: true })
   shell.stage.parentElement!.append(hintEl)
 
@@ -106,7 +108,11 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
       h('div', { class: 'row' }, h('div', { class: 'sect-label' }, t('pxStrength')), val),
       slider(MIN_BLOCK, MAX_BLOCK, block, (v) => { block = v; val.textContent = v + 'px'; schedule() }, 1),
     )
-    grayEl.replaceChildren(checkbox(t('grayscale'), gray, false, (v) => { gray = v; schedule() }))
+    renderGray()
+  }
+  /** 체크 상태가 바뀌면 컴포넌트를 새 값으로 다시 만들어 화면과 맞춘다 */
+  function renderGray() {
+    grayEl.replaceChildren(checkbox(t('grayscale'), gray, false, (v) => { gray = v; renderGray(); schedule() }))
   }
 
   function thumbFor(b: { id: number; x: number; y: number; w: number; h: number }) {

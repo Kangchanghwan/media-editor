@@ -10,12 +10,14 @@ export class CompareView {
   private lblR = h('span', { class: 'lbl r', hidden: true }, t('cmpResult'))
   private split = 0.5
   private dragging = false
+  /** 분할선 위치(0~1)가 바뀔 때마다 불린다 */
+  onPaint: ((frac: number) => void) | null = null
 
   /** handleOnly: 둥근 손잡이로만 끈다(그 위에 선택 영역을 그릴 때). labels 로 라벨 글자를 바꾼다 */
   constructor(private orig: HTMLElement, private res: HTMLElement, resultVisible = false, opts: { handleOnly?: boolean; labels?: [string, string] } = {}) {
     if (opts.labels) { this.lblL.textContent = opts.labels[0]; this.lblR.textContent = opts.labels[1] }
     if (opts.handleOnly) {
-      this.line.classList.add('handle'); this.line.setAttribute('aria-label', t('dragDivider'))
+      this.line.classList.add('grab'); this.line.setAttribute('aria-label', t('dragDivider'))
       this.line.append(h('span', { class: 'knob' }, '‹›'))
     }
     this.el = h('div', { class: 'cmp' }, orig, res, this.line, this.lblL, this.lblR)
@@ -33,6 +35,7 @@ export class CompareView {
   paint() {
     this.res.style.clipPath = resultClip(this.split)
     this.line.style.left = this.split * 100 + '%'
+    this.onPaint?.(this.split)
   }
 
   /** 결과가 아직 없으면 분할선과 라벨을 숨긴다 */

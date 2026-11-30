@@ -13,6 +13,8 @@ export class RegionLayer {
   boxes: Box[] = []
   private seq = 0
   private el = h('div', { class: 'overlay' })
+  /** 선택 영역의 채움 색 (splitFill 일 때만). 분할선 왼쪽(원본)에만 보이게 잘린다 */
+  private fill = h('div', { class: 'overlay fill-layer' })
   private ro: ResizeObserver
   private listeners = new Set<() => void>()
   private drag: { x0: number; y0: number; box: HTMLElement } | null = null
@@ -21,7 +23,8 @@ export class RegionLayer {
   /** 새 박스를 직접 그리는 모드인지 */
   drawEnabled = false
 
-  constructor(private preview: HTMLElement, private canvas: HTMLCanvasElement, private mode: LayerMode = 'toggle') {
+  constructor(private preview: HTMLElement, private canvas: HTMLCanvasElement, private mode: LayerMode = 'toggle', private splitFill = false) {
+    if (splitFill) { preview.append(this.fill); this.el.classList.add('outline-only') }
     preview.append(this.el)
     this.el.style.pointerEvents = 'auto'
     this.el.style.touchAction = 'none'
@@ -61,7 +64,9 @@ export class RegionLayer {
     this.render(); this.emit()
   }
   setInteractive(on: boolean) { this.el.style.pointerEvents = on ? 'auto' : 'none' }
-  setVisible(on: boolean) { this.el.style.display = on ? '' : 'none' }
+  setVisible(on: boolean) { this.el.style.display = on ? '' : 'none'; this.fill.style.display = on ? '' : 'none' }
+  /** 채움을 분할선 왼쪽(0~frac)만 보이게 */
+  setFillClip(frac: number) { this.fill.style.clipPath = `inset(0 ${((1 - frac) * 100).toFixed(2)}% 0 0)` }
   setAllOn(on: boolean) { this.boxes = setAll(this.boxes, on); this.render(); this.emit() }
   /** 선택 순서: 위→아래, 왼→오 */
   static reading(boxes: Box[]): Box[] {
@@ -86,7 +91,8 @@ export class RegionLayer {
   layout() {
     const p = this.preview.getBoundingClientRect()
     const c = this.canvas.getBoundingClientRect()
-    Object.assign(this.el.style, { left: c.left - p.left + this.preview.scrollLeft + 'px', top: c.top - p.top + this.preview.scrollTop + 'px', width: c.width + 'px', height: c.height + 'px', right: 'auto', bottom: 'auto' })
+    const pos = { left: c.left - p.left + this.preview.scrollLeft + 'px', top: c.top - p.top + this.preview.scrollTop + 'px', width: c.width + 'px', height: c.height + 'px', right: 'auto', bottom: 'auto' }
+    Object.assign(this.el.style, pos); Object.assign(this.fill.style, pos)
     this.render()
     this.listeners.forEach((f) => f())
   }
@@ -94,6 +100,10 @@ export class RegionLayer {
   render() {
     const { s } = this.scale()
     const word = this.mode === 'words'
+    if (this.splitFill) this.fill.replaceChildren(...this.boxes.filter((b) => b.on).map((b) => {
+      if (b.ellipse) { const e = b.ellipse; return h('div', { class: 'fillbox', style: `left:${(e.cx - e.rx) / s}px;top:${(e.cy - e.ry) / s}px;width:${(2 * e.rx) / s}px;height:${(2 * e.ry) / s}px;border-radius:50%;transform:rotate(${e.angle}rad)` }) }
+      return h('div', { class: 'fillbox', style: `left:${b.x / s}px;top:${b.y / s}px;width:${b.w / s}px;height:${b.h / s}px` })
+    }))
     this.el.replaceChildren(
       ...this.boxes.map((b) => {
         if (b.ellipse) return this.renderEllipse(b, s)
@@ -220,5 +230,5 @@ export class RegionLayer {
   private cancelDrag() { this.drag?.box.remove(); this.drag = null }
   private cancelMarquee() { this.marquee?.box.remove(); this.marquee = null }
 
-  destroy() { this.ro.disconnect(); this.el.remove() }
+  destroy() { this.ro.disconnect(); this.el.remove(); this.fill.remove() }
 }
