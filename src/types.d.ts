@@ -11,3 +11,8 @@ declare module '*.vue' {
   const c: DefineComponent<object, object, any>
   export default c
 }
+declare module 'gifenc' {
+  export function GIFEncoder(): { writeFrame(index: Uint8Array, w: number, h: number, o?: { palette?: number[][]; transparent?: boolean; transparentIndex?: number }): void; finish(): void; bytes(): Uint8Array }
+  export function quantize(data: Uint8Array | Uint8ClampedArray, max: number, o?: { format?: string; oneBitAlpha?: boolean | number }): number[][]
+  export function applyPalette(data: Uint8Array | Uint8ClampedArray, palette: number[][], format?: string): Uint8Array
+}

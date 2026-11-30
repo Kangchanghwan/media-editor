@@ -106,7 +106,7 @@ function startEmbed() {
 }
 
 function startStandalone() {
-  const input = h('input', { type: 'file', accept: 'image/*,video/*', hidden: true }) as HTMLInputElement
+  const input = h('input', { type: 'file', accept: 'image/*,video/*,.heic,.heif,.tif,.tiff,.avif,.svg,.ico', hidden: true }) as HTMLInputElement
   const openBtn = h('button', { class: 'primary', onclick: () => input.click() }, t('openFile'))
   const signBtn = h('button', { onclick: () => void mountStandalone('sign') }, t('newSign'))
   app.replaceChildren(

@@ -21,6 +21,10 @@ media-editor 는 MIT 라이선스(LICENSE)입니다. 아래는 함께 배포되�
 | mediabunny | 1.66.5 | 영상 변환(WebCodecs) | MPL-2.0 (파일 단위 copyleft. 수정 없이 사용) |
 | clipper-lib (paddleocr-js 의존) | 6.4.2 | OCR 박스 계산 | BSL-1.0 (Boost) |
 | js-yaml (paddleocr-js 의존) | 4.3.2 | OCR 설정 읽기 | MIT |
+| @jsquash/avif | 2.1.1 | AVIF 저장(필요할 때만 불러옴, libavif 기반) | Apache-2.0 (libavif: BSD-2-Clause) |
+| gifenc | 1.0.3 | GIF 저장(색 줄이기) | MIT |
+| heic-to (libheif 포함) | 1.6.7 | HEIC/HEIF 열기(필요할 때만 불러옴, 수정 없이 사용) | LGPL-3.0 |
+| utif2 | 4.1.0 | TIFF 열기(필요할 때만 불러옴) | MIT |
 | vite, vitest, typescript | - | 빌드·테스트 도구(배포물에 미포함) | MIT / MIT / Apache-2.0 |
 
 ## 모델 (이 사이트에 같이 호스팅, `public/models/`)

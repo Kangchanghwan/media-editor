@@ -30,18 +30,14 @@ export class PhotoSession {
   static async load(name: string, buf: ArrayBuffer): Promise<PhotoSession> {
     const bytes = new Uint8Array(buf)
     const kind = sniffImage(bytes)
-    if (kind === 'heic' || kind === 'unknown') throw new BridgeError('UNSUPPORTED', t('unsupportedFormat'))
-    let bmp: ImageBitmap
+    if (kind === 'unknown') throw new BridgeError('UNSUPPORTED', t('unsupportedFormat'))
+    let canvas: HTMLCanvasElement
     try {
-      bmp = await createImageBitmap(new Blob([bytes], { type: MIME[kind] }))
+      const { decodeToCanvas } = await import('./decode')
+      canvas = await decodeToCanvas(bytes, kind)
     } catch {
       throw new BridgeError('DECODE_FAILED', t('decodeFailed'))
     }
-    const canvas = document.createElement('canvas')
-    canvas.width = bmp.width
-    canvas.height = bmp.height
-    canvas.getContext('2d')!.drawImage(bmp, 0, 0)
-    bmp.close?.()
     return new PhotoSession(name, bytes, kind, canvas)
   }
 

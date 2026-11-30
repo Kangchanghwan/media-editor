@@ -4,7 +4,8 @@ import { optimise } from '@jsquash/oxipng'
 import resize from '@jsquash/resize'
 import { fitToTarget, targetBytes } from '../lib/fit'
 import type { ImgKind } from '../lib/sniff'
-import { resolveFormat, type OutFormat, type OutputSettings } from './settings'
+import { encodeBmp, encodeIco, encodeTiff, hasAlpha, ICO_MAX } from '../lib/imgwriters'
+import { isLossless, resolveFormat, type OutFormat, type OutputSettings } from './settings'
 
 export interface Encoded { bytes: ArrayBuffer; size: number; ext: string; mime: string; width: number; height: number; fits: boolean; quality: number }
 
@@ -12,6 +13,11 @@ const META: Record<OutFormat, { ext: string; mime: string }> = {
   jpeg: { ext: 'jpg', mime: 'image/jpeg' },
   png: { ext: 'png', mime: 'image/png' },
   webp: { ext: 'webp', mime: 'image/webp' },
+  avif: { ext: 'avif', mime: 'image/avif' },
+  gif: { ext: 'gif', mime: 'image/gif' },
+  bmp: { ext: 'bmp', mime: 'image/bmp' },
+  tiff: { ext: 'tif', mime: 'image/tiff' },
+  ico: { ext: 'ico', mime: 'image/x-icon' },
 }
 
 /** 긴 변 제한과 배율을 합친 출력 크기 */
@@ -34,6 +40,23 @@ function flattenOnWhite(img: ImageData) {
   }
 }
 
+async function toGif(img: ImageData): Promise<ArrayBuffer> {
+  const { GIFEncoder, quantize, applyPalette } = await import('gifenc')
+  const alpha = hasAlpha(img)
+  const palette = quantize(img.data, 256, alpha ? { format: 'rgba4444', oneBitAlpha: true } : undefined)
+  const index = applyPalette(img.data, palette, alpha ? 'rgba4444' : undefined)
+  const tIdx = alpha ? palette.findIndex((p: number[]) => p[3] === 0) : -1
+  const gif = GIFEncoder()
+  gif.writeFrame(index, img.width, img.height, { palette, ...(tIdx >= 0 ? { transparent: true, transparentIndex: tIdx } : {}) })
+  gif.finish()
+  const b = gif.bytes()
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer
+}
+
+function own(u: Uint8Array): ArrayBuffer {
+  return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer
+}
+
 async function toPng(img: ImageData): Promise<ArrayBuffer> {
   const c = document.createElement('canvas')
   c.width = img.width
@@ -50,7 +73,7 @@ export async function encodeCanvas(canvas: HTMLCanvasElement, kind: ImgKind, o: 
   const imageAt = async (scale: number): Promise<ImageData> => {
     const hit = cache.get(scale)
     if (hit) return hit
-    const d = outputDims(src.width, src.height, o.maxSide, scale)
+    const d = outputDims(src.width, src.height, fmt === 'ico' ? Math.min(o.maxSide ?? ICO_MAX, ICO_MAX) : o.maxSide, scale)
     const img = d.width === src.width && d.height === src.height ? new ImageData(new Uint8ClampedArray(src.data), src.width, src.height) : await resize(src, d)
     if (fmt === 'jpeg') flattenOnWhite(img)
     cache.clear()
@@ -62,10 +85,15 @@ export async function encodeCanvas(canvas: HTMLCanvasElement, kind: ImgKind, o: 
     let bytes: ArrayBuffer
     if (fmt === 'jpeg') bytes = await encodeJpeg(img, { quality: q })
     else if (fmt === 'webp') bytes = await encodeWebp(img, { quality: q })
+    else if (fmt === 'avif') { const { default: encodeAvif } = await import('@jsquash/avif/encode'); bytes = await encodeAvif(img, { quality: q }) }
+    else if (fmt === 'gif') bytes = await toGif(img)
+    else if (fmt === 'bmp') bytes = own(encodeBmp(img))
+    else if (fmt === 'tiff') bytes = own(encodeTiff(img))
+    else if (fmt === 'ico') bytes = own(encodeIco(new Uint8Array(await toPng(img)), img.width, img.height))
     else bytes = await toPng(img)
     return { size: bytes.byteLength, bytes, width: img.width, height: img.height }
   }
-  const fit = await fitToTarget(encodeAt, o.targetMB == null ? null : targetBytes(o.targetMB), { lossless: fmt === 'png', ...(o.quality != null ? { fixedQuality: Math.min(100, Math.max(1, Math.round(o.quality))) } : {}) })
+  const fit = await fitToTarget(encodeAt, o.targetMB == null ? null : targetBytes(o.targetMB), { lossless: isLossless(fmt), ...(o.quality != null ? { fixedQuality: Math.min(100, Math.max(1, Math.round(o.quality))) } : {}) })
   const r = fit.result
   return { bytes: r.bytes, size: r.size, ext: META[fmt].ext, mime: META[fmt].mime, width: r.width, height: r.height, fits: fit.fits, quality: fit.quality }
 }

@@ -1,7 +1,7 @@
 import { CompareView } from '../photo/compare'
 import { h, fmtBytes } from '../lib/dom'
 import { t } from '../lib/i18n'
-import { formatsFor, isDefaultOutput, resolveFormat, type OutFormat } from '../photo/settings'
+import { FORMAT_LABEL, formatsFor, isDefaultOutput, isLossless, resolveFormat, type OutFormat } from '../photo/settings'
 import type { TabCtx } from '../tools/photo'
 import { chip, collapse, numberInput, section, slider } from '../ui/widgets'
 
@@ -64,8 +64,8 @@ export function mount({ session, shell, preview }: TabCtx) {
     body.replaceChildren(...([
       section(t('targetSize'), sizeRow, customOn ? numberInput(customVal ?? o.targetMB, (v) => { customVal = v; session.setOutput({ targetMB: v, quality: null }) }, { min: 0.05, step: 0.1, placeholder: 'MB' }) : null),
       section(t('longSide'), h('div', { class: 'chips' }, ...SIDES.map((s) => chip(s.label, o.maxSide === s.v, () => { session.setOutput({ maxSide: s.v }); render() })))),
-      fmts.length > 1 ? section(t('outFormat'), h('div', { class: 'chips' }, ...fmts.map((f: OutFormat) => chip(f.toUpperCase(), cur === f, () => { session.setOutput({ format: f }); render() })))) : null,
-      cur === 'png' ? null : collapse(t('advanced'), [qLabel, q]),
+      section(t('outFormat'), h('div', { class: 'chips' }, ...fmts.map((f: OutFormat) => chip(FORMAT_LABEL[f], cur === f, () => { session.setOutput({ format: f }); render() }))), cur === 'ico' ? h('div', { class: 'hint' }, t('hintIco')) : cur === 'gif' ? h('div', { class: 'hint' }, t('hintGif')) : null),
+      isLossless(cur) ? null : collapse(t('advanced'), [qLabel, q]),
     ] as (Node | null)[]).filter(Boolean) as Node[])
   }
 

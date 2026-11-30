@@ -2,7 +2,7 @@ import { BridgeError } from '../lib/bridge'
 import { h, fmtBytes } from '../lib/dom'
 import { t } from '../lib/i18n'
 import { fullQuad, moveItem, remapIndex, type PageMode, type Quad } from '../lib/pdfLayout'
-import { sniffImage, MIME } from '../lib/sniff'
+import { sniffImage } from '../lib/sniff'
 import type { PhotoSession } from '../photo/session'
 import type { TabCtx } from '../tools/photo'
 import { icon } from '../ui/icons'
@@ -45,7 +45,7 @@ export function mount({ session, preview, panel, host, setExporter, refresh, she
   const pagesEl = h('div', { class: 'pages' })
   shell.strip.hidden = false
   shell.strip.append(pagesEl)
-  const fileInput = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true }) as HTMLInputElement
+  const fileInput = h('input', { type: 'file', accept: 'image/*,.heic,.heif,.tif,.tiff,.avif,.svg,.ico', multiple: true, hidden: true }) as HTMLInputElement
   const optsEl = h('div', { class: 'sect' })
   panel.append(optsEl, fileInput)
   let alive = true
@@ -163,11 +163,10 @@ export function mount({ session, preview, panel, host, setExporter, refresh, she
     for (const f of [...files]) {
       const buf = new Uint8Array(await f.arrayBuffer())
       const kind = sniffImage(buf)
-      if (kind === 'heic' || kind === 'unknown') { host.toast(`${f.name}: ${t('unsupportedFormat')}`); continue }
+      if (kind === 'unknown') { host.toast(`${f.name}: ${t('unsupportedFormat')}`); continue }
       try {
-        const bmp = await createImageBitmap(new Blob([buf], { type: MIME[kind] }))
-        const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height
-        c.getContext('2d')!.drawImage(bmp, 0, 0); bmp.close?.()
+        const { decodeToCanvas } = await import('../photo/decode')
+        const c = await decodeToCanvas(buf, kind)
         const p: Page = { id: ++st.seq, name: f.name, src: c, flat: null, quad: null }
         st.pages.push(p); added.push(p)
       } catch { host.toast(`${f.name}: ${t('decodeFailed')}`) }

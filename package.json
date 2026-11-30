@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.2",
+    "@jsquash/avif": "^2.1.1",
     "@jsquash/jpeg": "^1.6.0",
     "@jsquash/oxipng": "^2.3.0",
     "@jsquash/resize": "^2.1.1",
@@ -23,11 +24,14 @@
     "@paddleocr/paddleocr-js": "^0.4.2",
     "@techstark/opencv-js": "^4.10.0-release.1",
     "element-plus": "~2.14",
+    "gifenc": "^1.0.3",
+    "heic-to": "^1.6.7",
     "jscanify": "^1.4.3",
     "mediabunny": "^1.66.5",
     "onnxruntime-web": "^1.31.1",
     "pdf-lib": "^1.17.1",
     "signature_pad": "^5.1.8",
+    "utif2": "^4.1.0",
     "vue": "^3.5.46"
   },
   "devDependencies": {
