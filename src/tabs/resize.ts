@@ -62,9 +62,9 @@ export function mount({ session, shell, preview }: TabCtx) {
     const q = slider(0, 100, manual ? o.quality! : lastQuality, (v) => { customOn = false; session.setOutput({ targetMB: null, quality: v }); qLabel.textContent = `${t('quality')} ${Math.round(v)} · ${t('qualityManual')}` }, 1)
     const qLabel = h('div', { class: 'hint' }, `${t('quality')} ${Math.round(manual ? o.quality! : lastQuality)} · ${manual ? t('qualityManual') : t('qualityAuto')}`)
     body.replaceChildren(...([
+      section(t('outFormat'), h('div', { class: 'chips' }, ...fmts.map((f: OutFormat) => chip(FORMAT_LABEL[f], cur === f, () => { session.setOutput({ format: f }); render() }))), cur === 'ico' ? h('div', { class: 'hint' }, t('hintIco')) : cur === 'gif' ? h('div', { class: 'hint' }, t('hintGif')) : cur === 'bmp' || cur === 'tiff' ? h('div', { class: 'hint' }, t('hintBig')) : null),
       section(t('targetSize'), sizeRow, customOn ? numberInput(customVal ?? o.targetMB, (v) => { customVal = v; session.setOutput({ targetMB: v, quality: null }) }, { min: 0.05, step: 0.1, placeholder: 'MB' }) : null),
       section(t('longSide'), h('div', { class: 'chips' }, ...SIDES.map((s) => chip(s.label, o.maxSide === s.v, () => { session.setOutput({ maxSide: s.v }); render() })))),
-      section(t('outFormat'), h('div', { class: 'chips' }, ...fmts.map((f: OutFormat) => chip(FORMAT_LABEL[f], cur === f, () => { session.setOutput({ format: f }); render() }))), cur === 'ico' ? h('div', { class: 'hint' }, t('hintIco')) : cur === 'gif' ? h('div', { class: 'hint' }, t('hintGif')) : null),
       isLossless(cur) ? null : collapse(t('advanced'), [qLabel, q]),
     ] as (Node | null)[]).filter(Boolean) as Node[])
   }
