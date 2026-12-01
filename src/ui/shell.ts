@@ -93,7 +93,7 @@ export function createShell(root: HTMLElement, opts: { download: boolean } = { d
     setTitle(s) { state.title = s },
     setSummary(main, sub, warn) { state.summary = main == null ? null : { main, sub: sub ?? null, warn: !!warn } },
     setPrimary(node) { releaseWidgets(foot); foot.replaceChildren(...(node ? [node] : [])) },
-    resetPanel() { releaseWidgets(pbody); releaseWidgets(strip); releaseWidgets(foot); pbody.replaceChildren(); strip.replaceChildren(); strip.hidden = true; shell.setSummary(null); shell.setPrimary(null); shell.setTitle(''); shell.busy(false) },
+    resetPanel() { if (pbody.parentElement) pbody.parentElement.scrollTop = 0; releaseWidgets(pbody); releaseWidgets(strip); releaseWidgets(foot); pbody.replaceChildren(); strip.replaceChildren(); strip.hidden = true; shell.setSummary(null); shell.setPrimary(null); shell.setTitle(''); shell.busy(false) },
     setFile(name, size) { state.name = name; state.size = size },
     setHistory(ctl) { history = ctl; shell.refreshHistory() },
     refreshHistory() { state.canUndo = !!history?.canUndo; state.canRedo = !!history?.canRedo },

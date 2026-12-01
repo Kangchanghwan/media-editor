@@ -188,7 +188,20 @@ details.adv[open] > summary { margin-bottom:10px; }
 }
 .preview > .sign-wrap { flex:1; min-width:0; margin:-12px; }
 [hidden] { display:none !important; }
-@media (max-width: 479px) { .fsize { display:none; } }
+@media (max-width: 767px) {
+  /* 폰: 파일 이름 아래에 해상도·용량, 내려받기 버튼은 모서리에서 띄움 */
+  .topbar { padding:0 10px 0 14px; }
+  .tb-file { flex-direction:column; align-items:flex-start; gap:0; line-height:1.15; }
+  .fsize { font-size:11px; }
+  .tb-actions .el-button--primary { height:34px; border-radius:8px; }
+  /* 결과 용량은 패널 위에 고정 */
+  .panel { max-height:55vh; }
+  .psummary { order:-1; position:sticky; top:0; z-index:3; background:var(--bg); padding:8px 16px; border-bottom:1px solid var(--border); display:flex; align-items:baseline; gap:10px; }
+  .psummary .big { font-size:17px; }
+  .psummary .sub { margin-top:0; }
+  /* 슬라이더 손잡이 크게 */
+  .el-slider { --el-slider-button-size:28px; --el-slider-button-wrapper-size:44px; --el-slider-button-wrapper-offset:-19px; }
+}
 
 /* Element Plus 부품 맞춤 */
 .el-menu.rail { flex:none; width:72px; display:flex; flex-direction:column; gap:4px; padding:8px 4px; border-right:1px solid var(--border); overflow-y:auto; background:transparent; }
@@ -244,3 +257,12 @@ html.dark .box.word.on { background:color-mix(in srgb, var(--el-color-primary) 4
 .fill-layer { pointer-events:none; }
 .fill-layer .fillbox { position:absolute; background:rgba(255,59,48,.35); }
 .mask-shown { position:absolute; pointer-events:none; opacity:.45; }
+
+@media (max-width: 767px) {
+  /* 폰 탭은 화면 너비에 균등 분배 */
+  .el-menu.rail .el-menu-item { flex:1 1 0; min-width:0; }
+}
+@media (max-width: 767px) {
+  .topbar .tb-actions .el-button.el-button--primary { min-height:34px; height:34px; margin:0 0 0 6px; padding:0 14px; border-radius:8px; }
+  .el-slider .el-slider__button { width:28px; height:28px; }
+}

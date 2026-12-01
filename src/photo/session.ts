@@ -61,7 +61,7 @@ export class PhotoSession {
     const key = JSON.stringify([this.version, this.output])
     if (this.cache?.key === key) return this.cache.enc
     const { encodeCanvas } = await import('./encode')
-    const enc = await encodeCanvas(this.canvas, this.kind, this.output)
+    const enc = await encodeCanvas(this.canvas, this.kind, this.output, this.pixelsEdited ? {} : { capBytes: this.originalSize })
     this.cache = { key, enc }
     return enc
   }

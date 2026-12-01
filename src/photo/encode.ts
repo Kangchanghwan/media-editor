@@ -2,7 +2,7 @@ import encodeJpeg from '@jsquash/jpeg/encode'
 import encodeWebp from '@jsquash/webp/encode'
 import { optimise } from '@jsquash/oxipng'
 import resize from '@jsquash/resize'
-import { fitToTarget, targetBytes } from '../lib/fit'
+import { findBestQuality, fitToTarget, targetBytes, type FitResult } from '../lib/fit'
 import type { ImgKind } from '../lib/sniff'
 import { encodeBmp, encodeIco, encodeTiff, hasAlpha, ICO_MAX } from '../lib/imgwriters'
 import { isLossless, resolveFormat, type OutFormat, type OutputSettings } from './settings'
@@ -66,7 +66,7 @@ async function toPng(img: ImageData): Promise<ArrayBuffer> {
   return optimise(await blob.arrayBuffer(), { level: 2 })
 }
 
-export async function encodeCanvas(canvas: HTMLCanvasElement, kind: ImgKind, o: OutputSettings): Promise<Encoded> {
+export async function encodeCanvas(canvas: HTMLCanvasElement, kind: ImgKind, o: OutputSettings, opts: { capBytes?: number } = {}): Promise<Encoded> {
   const fmt = resolveFormat(kind, o)
   const src = canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, canvas.width, canvas.height)
   const cache = new Map<number, ImageData>()
@@ -93,7 +93,14 @@ export async function encodeCanvas(canvas: HTMLCanvasElement, kind: ImgKind, o: 
     else bytes = await toPng(img)
     return { size: bytes.byteLength, bytes, width: img.width, height: img.height }
   }
-  const fit = await fitToTarget(encodeAt, o.targetMB == null ? null : targetBytes(o.targetMB), { lossless: isLossless(fmt), ...(o.quality != null ? { fixedQuality: Math.min(100, Math.max(1, Math.round(o.quality))) } : {}) })
+  const userTarget = o.targetMB == null ? null : targetBytes(o.targetMB)
+  // 원본이 이미 목표보다 작으면 원본보다 커지지 않는 품질을 고른다(같은 형식·같은 크기·자동 품질일 때만, 해상도는 줄이지 않음)
+  let fit: FitResult<Awaited<ReturnType<typeof encodeAt>>> | null = null
+  if (opts.capBytes != null && userTarget != null && opts.capBytes < userTarget && o.quality == null && o.maxSide == null && fmt === kind && !isLossless(fmt)) {
+    const f = await findBestQuality((q) => encodeAt(q, 1), opts.capBytes)
+    if (f.fits) fit = { result: f.result, quality: f.quality, scale: 1, fits: true, tries: f.tries }
+  }
+  fit ??= await fitToTarget(encodeAt, userTarget, { lossless: isLossless(fmt), ...(o.quality != null ? { fixedQuality: Math.min(100, Math.max(1, Math.round(o.quality))) } : {}) })
   const r = fit.result
   return { bytes: r.bytes, size: r.size, ext: META[fmt].ext, mime: META[fmt].mime, width: r.width, height: r.height, fits: fit.fits, quality: fit.quality }
 }
