@@ -266,3 +266,4 @@ html.dark .box.word.on { background:color-mix(in srgb, var(--el-color-primary) 4
   .topbar .tb-actions .el-button.el-button--primary { min-height:34px; height:34px; margin:0 0 0 6px; padding:0 14px; border-radius:8px; }
   .el-slider .el-slider__button { width:28px; height:28px; }
 }
+.btn-pair { display:flex; gap:8px; } .btn-pair > * { flex:1; min-width:0; } .btn-pair .el-button { width:100%; margin:0; }

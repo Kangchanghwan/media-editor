@@ -86,7 +86,12 @@ export function slider(min: number, max: number, value: number, on: (v: number) 
 
 /** MB 같은 숫자 입력 */
 export function numberInput(value: number | null, on: (v: number) => void, opts: { min: number; step: number; placeholder?: string }) {
-  return vnodeEl(vh(ElInputNumber, { modelValue: value ?? undefined, min: opts.min, step: opts.step, placeholder: opts.placeholder, controlsPosition: 'right', 'onUpdate:modelValue': (v: any) => { if (typeof v === 'number' && v > 0) on(v) } }))
+  // 값을 스스로 들고 있어야 입력 뒤 처음 값으로 되돌아가지 않는다
+  const st = reactive({ v: value ?? undefined as number | undefined })
+  const comp = defineComponent({
+    setup: () => () => vh(ElInputNumber, { modelValue: st.v, min: opts.min, step: opts.step, placeholder: opts.placeholder, controlsPosition: 'right', 'onUpdate:modelValue': (v: any) => { st.v = typeof v === 'number' ? v : undefined; if (typeof v === 'number' && v > 0) on(v) } }),
+  })
+  return vnodeEl(vh(comp))
 }
 
 /** 접었다 펴는 영역 (고급) */

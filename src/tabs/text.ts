@@ -46,8 +46,10 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
 
   const labelled = () => layer.selected.filter((b) => b.label)
   const asWords = (bs: ReturnType<typeof labelled>) => bs.map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h, text: b.label! }))
+  /** 고른 줄이 있으면 그 줄, 없으면 전체 */
+  const target = () => { const sel = labelled(); return asWords(sel.length ? sel : layer.boxes.filter((b) => b.label)) }
   async function doCopy() {
-    const sel = asWords(labelled())
+    const sel = target()
     if (!sel.length) return
     await copyText(joinReading(sel))
     host.toast(t('ocrCopied'))
@@ -60,7 +62,7 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
     if (!alive) return
     host.toast(ok ? (cut ? t('ocrTooLong', { n: MAX_SHARE_TEXT }) : t('ocrSent')) : t('ocrSendFail'))
   }
-  const doSend = () => { const sel = asWords(labelled()); if (sel.length) void sendToRoom(joinReading(sel)) }
+  const doSend = () => { const sel = target(); if (sel.length) void sendToRoom(joinReading(sel)) }
   copyBtn.addEventListener('click', () => void doCopy())
   sendBtn?.addEventListener('click', doSend)
   bar.addEventListener('pointerdown', (e) => e.stopPropagation())
@@ -86,10 +88,7 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
       const some = mine.some((b) => b.on)
       return h('div', { class: 'line-row' }, checkbox(ln.text, on, some && !on, (v) => layer.setLineOn(ln.group, v)))
     })
-    listEl.replaceChildren(h('div', { class: 'line-list' }, ...rows), h('div', { class: 'row' }, textButton(t('ocrCopyAll'), async () => {
-      await copyText(joinReading(asWords(layer.boxes.filter((b) => b.label))))
-      host.toast(t('ocrCopied'))
-    }), ...(inRoom ? [textButton(t('ocrSendAll'), () => void sendToRoom(joinReading(asWords(layer.boxes.filter((b) => b.label)))))] : [])))
+    listEl.replaceChildren(h('div', { class: 'line-list' }, ...rows), h('div', { class: 'hint' }, t('ocrPickHint')))
   }
 
   /** 선택된 단어가 걸친 줄 수 */
@@ -98,11 +97,11 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
   function renderPrimary() {
     if (state !== 'done') { shell.setPrimary(null); return }
     const n = selectedLines()
-    if (inRoom) {
-      shell.setPrimary(h('div', { class: 'row' }, primaryButton(n ? t('ocrSendLines', { n }) : t('ocrSendRoom'), doSend, n === 0), textButton(t('ocrCopyShort'), () => void doCopy())))
-    } else {
-      shell.setPrimary(primaryButton(n ? t('copyLines', { n }) : t('ocrCopy'), () => void doCopy(), n === 0))
-    }
+    const none = !layer.boxes.some((b) => b.label)
+    const copy = primaryButton(n ? t('ocrCopyN', { n }) : t('ocrCopyAllShort'), () => void doCopy(), none)
+    shell.setPrimary(inRoom
+      ? h('div', { class: 'btn-pair' }, copy, primaryButton(n ? t('ocrSendN', { n }) : t('ocrSendAllShort'), doSend, none))
+      : copy)
   }
 
   function renderState() {

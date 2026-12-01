@@ -37,12 +37,17 @@ export function mount({ session, shell, preview }: TabCtx) {
   // ---- 패널
   const body = section(null)
   shell.panel.append(body)
-  const SIZES: { label: string; mb: number | null | 'custom' }[] = [
-    { label: t('chipOriginal'), mb: null },
-    { label: t('chipMB', { n: 25 }), mb: 25 },
-    { label: t('chipMB', { n: 10 }), mb: 10 },
-    { label: t('chipCustom'), mb: 'custom' },
+  // 목표 크기: 원본 대비 비율(실제 용량 같이 표시) + 업로드 제한용 고정값(원본보다 작을 때만)
+  const MiB = 1024 * 1024
+  const origB = session.originalSize
+  type SizeOpt = { id: string; label: string; mb: number | null }
+  const SIZES: SizeOpt[] = [
+    { id: 'orig', label: t('chipOriginal'), mb: null },
+    ...[50, 30].map((p) => ({ id: 'p' + p, label: t('chipPct', { p, size: fmtBytes(origB * p / 100).replace(' ', '') }), mb: (origB * p / 100) / MiB })),
+    ...[{ id: '1mb', b: MiB, label: '1MB' }, { id: '500kb', b: 500 * 1024, label: '500KB' }].filter((x) => origB > x.b * 1.1).map((x) => ({ id: x.id, label: t('chipUnder', { s: x.label }), mb: x.b / MiB })),
   ]
+  let sizeSel = 'orig'
+  let unit: 'KB' | 'MB' = origB >= MiB ? 'MB' : 'KB'
   const SIDES = [{ label: t('sideOriginal'), v: null }, { label: '2048px', v: 2048 }, { label: '1280px', v: 1280 }]
   let customVal: number | null = null
 
@@ -51,17 +56,20 @@ export function mount({ session, shell, preview }: TabCtx) {
     const manual = o.quality != null
     const fmts = formatsFor(session.kind)
     const cur = resolveFormat(session.kind, o)
+    if (o.targetMB == null && sizeSel !== 'custom') sizeSel = 'orig'
     const sizeRow = h('div', { class: 'chips' },
-      ...SIZES.map((s) => {
-        const pressed = !manual && (s.mb === 'custom' ? customOn : !customOn && o.targetMB === s.mb)
-        return chip(s.label, pressed, () => {
-          if (s.mb === 'custom') { customOn = true; session.setOutput({ targetMB: customVal && customVal > 0 ? customVal : o.targetMB, quality: null }); render(); return }
-          customOn = false
-          session.setOutput({ targetMB: s.mb, quality: null })
-          render()
-        })
-      }),
+      ...SIZES.map((s) => chip(s.label, !manual && !customOn && sizeSel === s.id, () => {
+        customOn = false; sizeSel = s.id
+        session.setOutput({ targetMB: s.mb, quality: null })
+        render()
+      })),
+      chip(t('chipCustomSize'), !manual && customOn, () => { customOn = true; sizeSel = 'custom'; if (customVal && customVal > 0) session.setOutput({ targetMB: customVal, quality: null }); render() }),
     )
+    const toMB = (v: number) => unit === 'KB' ? v / 1024 : v
+    const customRow = customOn ? h('div', { class: 'row', style: 'gap:8px;align-items:center' },
+      numberInput(customVal == null ? null : +(unit === 'KB' ? customVal * 1024 : customVal).toFixed(unit === 'KB' ? 0 : 2), (v) => { customVal = toMB(v); session.setOutput({ targetMB: customVal, quality: null }) }, { min: unit === 'KB' ? 10 : 0.05, step: unit === 'KB' ? 50 : 0.1, placeholder: unit }),
+      ...(['KB', 'MB'] as const).map((u) => chip(u, unit === u, () => { unit = u; render() })),
+    ) : null
     const qLabel = h('div', { class: 'hint' }, `${t('quality')} ${Math.round(manual ? o.quality! : lastQuality)} · ${manual ? t('qualityManual') : t('qualityAuto')}`)
     // 끄는 동안에는 값과 글자만 바꾸고, 놓으면 목표 크기 칩 눌림 상태까지 다시 그린다(고급은 열린 채로)
     const q: SliderEl = slider(1, 100, manual ? o.quality! : lastQuality, (v) => { customOn = false; session.setOutput({ targetMB: null, quality: v }); qLabel.textContent = `${t('quality')} ${Math.round(v)} · ${t('qualityManual')}` }, 1, manual ? undefined : () => {
@@ -73,7 +81,7 @@ export function mount({ session, shell, preview }: TabCtx) {
     qSlider = q; qHint = qLabel
     body.replaceChildren(...([
       section(t('outFormat'), h('div', { class: 'chips' }, ...fmts.map((f: OutFormat) => chip(FORMAT_LABEL[f], cur === f, () => { session.setOutput({ format: f }); render() }))), cur === 'ico' ? h('div', { class: 'hint' }, t('hintIco')) : cur === 'gif' ? h('div', { class: 'hint' }, t('hintGif')) : cur === 'bmp' || cur === 'tiff' ? h('div', { class: 'hint' }, t('hintBig')) : null),
-      section(t('targetSize'), sizeRow, customOn ? numberInput(customVal ?? o.targetMB, (v) => { customVal = v; session.setOutput({ targetMB: v, quality: null }) }, { min: 0.05, step: 0.1, placeholder: 'MB' }) : null),
+      section(t('targetSize'), sizeRow, customRow),
       section(t('longSide'), h('div', { class: 'chips' }, ...SIDES.map((s) => chip(s.label, o.maxSide === s.v, () => { session.setOutput({ maxSide: s.v }); render() })))),
       isLossless(cur) ? null : collapse(t('advanced'), [qLabel, q], advOpen, (v) => { advOpen = v }),
     ] as (Node | null)[]).filter(Boolean) as Node[])
