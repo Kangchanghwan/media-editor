@@ -68,8 +68,20 @@ export function consentCard(title: string, onGet: () => void) {
   ]))
 }
 
-export function slider(min: number, max: number, value: number, on: (v: number) => void, step = 1) {
-  return vnodeEl(vh(ElSlider, { min, max, step, modelValue: value, 'onUpdate:modelValue': (v: any) => on(Number(v)) }))
+export type SliderEl = HTMLElement & { setValue(v: number): void }
+/** 값을 스스로 들고 있는 슬라이더. modelValue 를 고정값으로 넘기면 끌기가 끝날 때 처음 값으로 되돌아간다. */
+export function slider(min: number, max: number, value: number, on: (v: number) => void, step = 1, onDone?: (v: number) => void): SliderEl {
+  const st = reactive({ v: value })
+  const comp = defineComponent({
+    setup: () => () => vh(ElSlider, {
+      min, max, step, modelValue: st.v,
+      'onUpdate:modelValue': (v: any) => { const n = Number(v); if (n === st.v) return; st.v = n; on(n) },
+      onChange: (v: any) => onDone?.(Number(v)),
+    }),
+  })
+  const el = vnodeEl(vh(comp)) as SliderEl
+  el.setValue = (v: number) => { st.v = v }
+  return el
 }
 
 /** MB 같은 숫자 입력 */
@@ -78,9 +90,14 @@ export function numberInput(value: number | null, on: (v: number) => void, opts:
 }
 
 /** 접었다 펴는 영역 (고급) */
-export function collapse(title: string, body: HTMLElement[]) {
+export function collapse(title: string, body: HTMLElement[], open = false, onToggle?: (open: boolean) => void) {
   const holder = h('div', {}, ...body)
-  return vnodeEl(vh(ElCollapse, {}, () => vh(ElCollapseItem, { title, name: 'a' }, () => vh('div', { ref: (r: any) => { if (r && !r.contains(holder)) r.append(holder) } }))))
+  const st = reactive({ v: open ? ['a'] : [] as string[] })
+  const comp = defineComponent({
+    setup: () => () => vh(ElCollapse, { modelValue: st.v, 'onUpdate:modelValue': (v: any) => { st.v = Array.isArray(v) ? v : [v]; onToggle?.(st.v.includes('a')) } },
+      () => vh(ElCollapseItem, { title, name: 'a' }, () => vh('div', { ref: (r: any) => { if (r && !r.contains(holder)) r.append(holder) } }))),
+  })
+  return vnodeEl(vh(comp))
 }
 
 export function checkbox(label: string, checked: boolean, indeterminate: boolean, on: (v: boolean) => void) {
