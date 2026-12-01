@@ -43,12 +43,15 @@ export function mount({ session, preview, panel, host, shell, setExporter }: Tab
   const toggleEl = h('div', { class: 'sect' })
   const regionBox = h('div', { class: 'sect-group' })
   const toolEl = h('div', { class: 'sect' })
+  const brushEl = h('div', { class: 'sect-group' })
+  const brushBtns = h('div', { class: 'row brush-btns' })
+  let hintGone = false
   const detectEl = h('div', { class: 'sect' })
   const statusEl = h('div', { class: 'sect' })
   const grid = h('div', { class: 'face-grid' })
   const strengthEl = h('div', { class: 'sect' })
   const grayEl = h('div', { class: 'sect' })
-  regionBox.append(toolEl, detectEl, statusEl, grid)
+  regionBox.append(toolEl, brushEl, detectEl, statusEl, grid)
   panel.append(toggleEl, regionBox, strengthEl, grayEl)
 
   // ---- 미리보기
@@ -99,13 +102,35 @@ export function mount({ session, preview, panel, host, shell, setExporter }: Tab
   function renderTool() {
     toolEl.replaceChildren(segment<'rect' | 'brush'>([['rect', t('toolRect')], ['brush', t('toolBrush')]], tool, (v) => { tool = v; renderTool(); applyMode() }))
   }
+  /** 브러시를 골랐을 때만: 칠하기/지우기, 굵기, 되돌리기·다시하기·전체 지우기 */
+  function renderBrush() {
+    brushEl.hidden = tool !== 'brush'
+    if (tool !== 'brush') return
+    const { min, max } = brush.sizeRange
+    const val = h('span', { class: 'muted' }, String(brush.diameter) + 'px')
+    brushEl.replaceChildren(
+      segment<'paint' | 'erase'>([['paint', t('brushPaint')], ['erase', t('brushErase')]], brush.erase ? 'erase' : 'paint', (v) => { brush.setErase(v === 'erase'); renderBrush() }),
+      h('div', { class: 'sect' }, h('div', { class: 'row' }, h('div', { class: 'sect-label' }, t('brushSize')), val),
+        slider(min, max, Math.min(max, Math.max(min, brush.diameter)), (v) => { brush.setDiameter(v); val.textContent = v + 'px'; brush.previewSize() }, 1)),
+      brushBtns,
+    )
+    renderBrushBtns()
+  }
+  function renderBrushBtns() {
+    brushBtns.replaceChildren(
+      actionButton(t('undo'), () => { brush.undo() }, !brush.canUndo),
+      actionButton(t('redo'), () => { brush.redo() }, !brush.canRedo),
+      actionButton(t('brushClear'), () => { brush.clearAll() }, !brush.hasPaint()),
+    )
+  }
   function applyMode() {
     layer.setVisible(selOnly); brush.setVisible(selOnly)
     layer.drawEnabled = selOnly && tool === 'rect'
     layer.setInteractive(selOnly && tool === 'rect')
     brush.setActive(selOnly && tool === 'brush')
     regionBox.hidden = !selOnly
-    hintEl.hidden = !selOnly
+    hintEl.hidden = !selOnly || hintGone
+    renderBrush()
     hintEl.textContent = tool === 'rect' ? t('hintRect') : t('hintBrush')
   }
   function renderStrength() {
@@ -151,7 +176,11 @@ export function mount({ session, preview, panel, host, shell, setExporter }: Tab
   }
 
   layer.onChange(() => { renderStatus(); schedule() })
-  brush.onChange(() => { shell.refreshHistory(); schedule() })
+  brush.onChange(() => { shell.refreshHistory(); renderBrushBtns(); schedule() })
+  // 칠하거나 고르기 시작하면 안내 문구를 치운다
+  const dismissHint = () => { if (!hintGone) { hintGone = true; hintEl.hidden = true } }
+  brush.paintStart = dismissHint
+  preview.addEventListener('pointerdown', dismissHint, { capture: true })
   shell.setHistory({
     get canUndo() { return brush.canUndo || session.canUndo }, get canRedo() { return brush.canRedo || session.canRedo },
     undo: () => { if (!brush.undo()) session.undo() }, redo: () => { if (!brush.redo()) session.redo() },
@@ -160,7 +189,7 @@ export function mount({ session, preview, panel, host, shell, setExporter }: Tab
 
   renderToggle(); renderTool(); renderDetect(); renderStrength(); renderStatus(); applyMode(); redraw(); renderApply()
   return () => {
-    alive = false; hintEl.remove(); cmp.el.remove(); off(); clearTimeout(timer)
+    alive = false; hintEl.remove(); preview.removeEventListener('pointerdown', dismissHint, { capture: true }); cmp.el.remove(); off(); clearTimeout(timer)
     layer.destroy(); brush.destroy(); session.canvas.style.display = ''
     shell.setPrimary(null); shell.busy(false); setExporter(null)
   }

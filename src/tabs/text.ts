@@ -131,7 +131,7 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
     shell.busy(true)
     try {
       if (!ocr.isLoaded(lang)) {
-        await ocr.loadOcr(lang, (frac) => { if (my === runId) cur()?.set(frac * 100) })
+        await ocr.loadOcr(lang, (frac, stage) => { if (my === runId) cur()?.set(frac * 100, stage === 'download' ? t('ocrStageDownload') : t('ocrStageInit')) })
       }
       if (!alive || my !== runId) return
       cur()?.set(null, t('ocrFinding'))

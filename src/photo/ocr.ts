@@ -41,10 +41,24 @@ export async function loadOcr(lang: OcrLang, onProgress: (frac: number, label: s
   return ocr
 }
 
+/** 인식에 넘길 긴 변 상한. 이보다 크면 줄여서 읽고 좌표는 원본 크기로 되돌린다 */
+export const OCR_MAX_SIDE = 2000
+
 export async function recognize(lang: OcrLang, canvas: HTMLCanvasElement): Promise<OcrLine[]> {
   if (!current || current.lang !== lang) throw new Error('OCR not loaded')
-  const [res] = await current.ocr.predict(canvas)
-  return (res.items as OcrLine[]).filter((i) => i.text && i.text.trim())
+  const long = Math.max(canvas.width, canvas.height)
+  const k = long > OCR_MAX_SIDE ? OCR_MAX_SIDE / long : 1
+  let src: HTMLCanvasElement = canvas
+  if (k < 1) {
+    src = document.createElement('canvas')
+    src.width = Math.round(canvas.width * k); src.height = Math.round(canvas.height * k)
+    const x = src.getContext('2d')!
+    x.imageSmoothingQuality = 'high'
+    x.drawImage(canvas, 0, 0, src.width, src.height)
+  }
+  const [res] = await current.ocr.predict(src)
+  const items = (res.items as OcrLine[]).filter((i) => i.text && i.text.trim())
+  return k < 1 ? items.map((i) => ({ ...i, poly: i.poly.map(([x, y]) => [x / k, y / k] as [number, number]) })) : items
 }
 
 export function isLoaded(lang: OcrLang) { return current?.lang === lang }

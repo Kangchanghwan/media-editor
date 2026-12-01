@@ -19,7 +19,7 @@ export interface Shell {
   select(id: string): void
   setTitle(s: string): void
   /** 결과 요약: 큰 숫자 하나 + 작은 글씨 */
-  setSummary(main: string | null, sub?: string | null, warn?: boolean): void
+  setSummary(main: string | null, sub?: string | null, warn?: boolean, loading?: boolean): void
   setPrimary(node: Node | null): void
   resetPanel(): void
   setFile(name: string, size: string): void
@@ -28,7 +28,8 @@ export interface Shell {
   setDownload(fn: (() => void) | null): void
   setZoomTarget(el: HTMLElement | null, w: number, h: number): void
   zoomEnabled(on: boolean): void
-  busy(on: boolean): void
+  /** 처리 중 표시. label 이 있으면 미리보기 가운데에 회전 아이콘과 함께 보인다. 처리 중에는 내려받기를 막는다 */
+  busy(on: boolean, label?: string): void
   /** 폰에서 패널을 숨길지 (사인) */
   panelPhone(visible: boolean): void
   showNote(text: string | null): void
@@ -37,14 +38,14 @@ export interface Shell {
 
 export interface ShellState {
   name: string; size: string; canUndo: boolean; canRedo: boolean; hasDownload: boolean
-  note: string; items: ShellItem[]; active: string; zoom: number; zoomOn: boolean; busy: boolean
-  title: string; summary: { main: string; sub: string | null; warn: boolean } | null; panelDesktopOnly: boolean
+  note: string; items: ShellItem[]; active: string; zoom: number; zoomOn: boolean; busy: boolean; busyLabel: string
+  title: string; summary: { main: string; sub: string | null; warn: boolean; loading: boolean } | null; panelDesktopOnly: boolean
 }
 
 export function createShell(root: HTMLElement, opts: { download: boolean } = { download: false }): Shell {
   const state = reactive<ShellState>({
     name: '', size: '', canUndo: false, canRedo: false, hasDownload: false, note: '', items: [], active: '', zoom: 100, zoomOn: true,
-    busy: false, title: '', summary: null, panelDesktopOnly: false,
+    busy: false, busyLabel: '', title: '', summary: null, panelDesktopOnly: false,
   })
   let onSel: (id: string) => void = () => {}
   let history: HistoryCtl | null = null
@@ -91,7 +92,7 @@ export function createShell(root: HTMLElement, opts: { download: boolean } = { d
     setItems(items, onSelect) { onSel = onSelect; state.items = items },
     select(id) { state.active = id },
     setTitle(s) { state.title = s },
-    setSummary(main, sub, warn) { state.summary = main == null ? null : { main, sub: sub ?? null, warn: !!warn } },
+    setSummary(main, sub, warn, loading) { state.summary = main == null ? null : { main, sub: sub ?? null, warn: !!warn, loading: !!loading } },
     setPrimary(node) { releaseWidgets(foot); foot.replaceChildren(...(node ? [node] : [])) },
     resetPanel() { if (pbody.parentElement) pbody.parentElement.scrollTop = 0; releaseWidgets(pbody); releaseWidgets(strip); releaseWidgets(foot); pbody.replaceChildren(); strip.replaceChildren(); strip.hidden = true; shell.setSummary(null); shell.setPrimary(null); shell.setTitle(''); shell.busy(false) },
     setFile(name, size) { state.name = name; state.size = size },
@@ -104,7 +105,7 @@ export function createShell(root: HTMLElement, opts: { download: boolean } = { d
       applyZoom()
     },
     zoomEnabled(on) { state.zoomOn = on },
-    busy(on) { state.busy = on },
+    busy(on, label) { state.busy = on; state.busyLabel = on ? label ?? '' : '' },
     panelPhone(v) { state.panelDesktopOnly = !v },
     showNote(text) { state.note = text ?? '' },
     destroy() { releaseWidgets(el); ro.disconnect(); app.unmount(); host.remove() },

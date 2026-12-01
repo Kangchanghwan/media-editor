@@ -95,7 +95,9 @@ export function mount({ session, shell, preview }: TabCtx) {
       shell.busy(false)
       return
     }
-    shell.busy(true)
+    const fmtName = FORMAT_LABEL[resolveFormat(session.kind, session.output)]
+    shell.busy(true, t('convertingTo', { f: fmtName }))
+    shell.setSummary(t('converting'), null, false, true)
     const key = session.version
     try {
       const enc = await session.encode()
@@ -110,7 +112,12 @@ export function mount({ session, shell, preview }: TabCtx) {
       shell.setSummary(String(e?.message || e), null, true)
     } finally { if (alive) shell.busy(false) }
   }
-  const off = session.onChange(() => { clearTimeout(timer); timer = window.setTimeout(estimate, 300) })
+  // 바꾸는 즉시 '변환 중'을 보여 주고(이전 숫자를 남기지 않음), 0.3초 모았다가 계산한다
+  const off = session.onChange(() => {
+    clearTimeout(timer)
+    if (!(isDefaultOutput(session.output) && !session.pixelsEdited)) { shell.setSummary(t('converting'), null, false, true); shell.busy(true, t('convertingTo', { f: FORMAT_LABEL[resolveFormat(session.kind, session.output)] })) }
+    timer = window.setTimeout(estimate, 300)
+  })
   render()
   void estimate()
   return () => {

@@ -18,7 +18,7 @@ const emit = defineEmits<{ (e: 'select', id: string): void; (e: 'undo'): void; (
       <div class="tb-actions">
         <el-button circle text :disabled="!state.canUndo" :aria-label="t('undo')" :title="t('undo')" @click="emit('undo')"><svg-icon name="undo" /></el-button>
         <el-button circle text :disabled="!state.canRedo" :aria-label="t('redo')" :title="t('redo')" @click="emit('redo')"><svg-icon name="redo" /></el-button>
-        <el-button v-if="showDownload && state.hasDownload" type="primary" @click="emit('download')">{{ t('download') }}</el-button>
+        <el-button v-if="showDownload && state.hasDownload" type="primary" :disabled="state.busy" :loading="state.busy" @click="emit('download')">{{ t('download') }}</el-button>
       </div>
     </div>
     <el-alert v-if="state.note" class="note" type="info" :title="state.note" show-icon closable @close="emit('closeNote')" />
@@ -32,6 +32,7 @@ const emit = defineEmits<{ (e: 'select', id: string): void; (e: 'undo'): void; (
       <div class="center-col">
         <div class="stagewrap">
           <div class="preview" :class="{ busy: state.busy }" data-slot="stage"></div>
+          <div v-if="state.busy && state.busyLabel" class="busy-overlay" role="status"><span class="spin" aria-hidden="true"></span>{{ state.busyLabel }}</div>
           <div v-show="state.zoomOn" class="zoombar">
             <el-button circle text size="small" :aria-label="t('zoomOut')" :title="t('zoomOut')" @click="emit('zoom', 'out')"><svg-icon name="minus" :size="18" /></el-button>
             <span class="zoom-label">{{ state.zoom }}%</span>
@@ -45,7 +46,7 @@ const emit = defineEmits<{ (e: 'select', id: string): void; (e: 'undo'): void; (
         <div v-show="state.title" class="ptitle">{{ state.title }}</div>
         <div class="pbody" data-slot="pbody"></div>
         <div v-if="state.summary" class="psummary">
-          <div class="big" :class="{ warn: state.summary.warn }">{{ state.summary.main }}</div>
+          <div class="big" :class="{ warn: state.summary.warn, loading: state.summary.loading }"><span v-if="state.summary.loading" class="spin" aria-hidden="true"></span>{{ state.summary.main }}</div>
           <div v-if="state.summary.sub" class="sub muted">{{ state.summary.sub }}</div>
         </div>
         <div class="pfoot" data-slot="pfoot"></div>
