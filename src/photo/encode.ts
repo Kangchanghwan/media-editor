@@ -58,17 +58,27 @@ function own(u: Uint8Array): ArrayBuffer {
 }
 
 async function toPng(img: ImageData): Promise<ArrayBuffer> {
-  const c = document.createElement('canvas')
-  c.width = img.width
-  c.height = img.height
-  c.getContext('2d')!.putImageData(img, 0, 0)
-  const blob: Blob = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('png encode failed'))), 'image/png'))
+  let blob: Blob
+  if (typeof document === 'undefined') {
+    const c = new OffscreenCanvas(img.width, img.height)
+    c.getContext('2d')!.putImageData(img, 0, 0)
+    blob = await c.convertToBlob({ type: 'image/png' })
+  } else {
+    const c = document.createElement('canvas')
+    c.width = img.width
+    c.height = img.height
+    c.getContext('2d')!.putImageData(img, 0, 0)
+    blob = await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('png encode failed'))), 'image/png'))
+  }
   return optimise(await blob.arrayBuffer(), { level: 2 })
 }
 
-export async function encodeCanvas(canvas: HTMLCanvasElement, kind: ImgKind, o: OutputSettings, opts: { capBytes?: number } = {}): Promise<Encoded> {
+export interface EncodeRequest { id: number; pixels: ArrayBuffer; width: number; height: number; kind: ImgKind; o: OutputSettings; opts: { capBytes?: number } }
+export type EncodeResponse = { id: number; ok: true; enc: Encoded } | { id: number; ok: false; error: string }
+
+/** DOM 없이 동작하는 본체(워커·메인 공용) */
+export async function encodeImageData(src: ImageData, kind: ImgKind, o: OutputSettings, opts: { capBytes?: number } = {}): Promise<Encoded> {
   const fmt = resolveFormat(kind, o)
-  const src = canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, canvas.width, canvas.height)
   const cache = new Map<number, ImageData>()
   const imageAt = async (scale: number): Promise<ImageData> => {
     const hit = cache.get(scale)
@@ -103,4 +113,34 @@ export async function encodeCanvas(canvas: HTMLCanvasElement, kind: ImgKind, o: 
   fit ??= await fitToTarget(encodeAt, userTarget, { lossless: isLossless(fmt), ...(o.quality != null ? { fixedQuality: Math.min(100, Math.max(1, Math.round(o.quality))) } : {}) })
   const r = fit.result
   return { bytes: r.bytes, size: r.size, ext: META[fmt].ext, mime: META[fmt].mime, width: r.width, height: r.height, fits: fit.fits, quality: fit.quality }
+}
+
+function canUseWorker() {
+  return typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined'
+}
+
+/** 요청마다 워커 하나를 띄우고 끝나면 종료한다(동시 요청이 서로의 wasm 상태를 건드리지 않게). 오래된 요청의 결과는 session의 version 키가 버린다. */
+export function runInWorker(make: () => Worker, src: ImageData, kind: ImgKind, o: OutputSettings, opts: { capBytes?: number }): Promise<Encoded> {
+  return new Promise<Encoded>((res, rej) => {
+    const w = make()
+    const done = () => w.terminate()
+    w.onmessage = (e: MessageEvent<EncodeResponse>) => {
+      done()
+      if (e.data.ok) res(e.data.enc)
+      else rej(new Error(e.data.error))
+    }
+    w.onerror = () => { done(); rej(new Error('encode worker crashed')) }
+    const pixels = src.data.buffer as ArrayBuffer
+    const msg: EncodeRequest = { id: 1, pixels, width: src.width, height: src.height, kind, o, opts }
+    try { w.postMessage(msg, [pixels]) } catch (e) { done(); rej(e as Error) }
+  })
+}
+
+/** 캔버스 픽셀만 메인에서 읽고, 인코딩은 워커에서 한다. 워커를 못 쓰면 메인 스레드에서 실행 */
+export async function encodeCanvas(canvas: HTMLCanvasElement, kind: ImgKind, o: OutputSettings, opts: { capBytes?: number } = {}): Promise<Encoded> {
+  const src = canvas.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, canvas.width, canvas.height)
+  if (!canUseWorker()) return encodeImageData(src, kind, o, opts)
+  let w: Worker
+  try { w = new Worker(new URL('./encode.worker.ts', import.meta.url), { type: 'module' }) } catch { return encodeImageData(src, kind, o, opts) }
+  return runInWorker(() => w, src, kind, o, opts)
 }
