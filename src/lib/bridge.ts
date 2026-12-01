@@ -62,6 +62,8 @@ export interface BridgeOptions {
 
 export interface Bridge {
   emit(event: string, data?: Record<string, unknown>): void
+  /** 부모에게 이벤트를 보내고 `${event}Result` {id, ok} 응답을 기다린다. 시간 초과/실패는 false */
+  request(event: string, data?: Record<string, unknown>, timeoutMs?: number): Promise<boolean>
   ready(chrome?: { bg: string; fg: string; border: string }): void
   dirty(dirty: boolean): void
   progress(pct: number | null, label: string): void
@@ -102,10 +104,18 @@ export function createBridge(opts: BridgeOptions): Bridge {
     }
   }
 
+  const pending = new Map<string, (ok: boolean) => void>()
+  let seq = 0
+
   async function onMessage(ev: MessageEventLike) {
     if (!isAllowedOrigin(ev.origin)) return
     if (ev.source !== undefined && ev.source !== parent) return
     const d = ev.data
+    if (d && typeof d === 'object' && d.cbEdit === 1 && typeof d.event === 'string' && d.event.endsWith('Result') && typeof d.method !== 'string') {
+      const w = pending.get(`${d.event}:${d.id}`)
+      if (w) { pending.delete(`${d.event}:${d.id}`); w(d.ok === true) }
+      return
+    }
     if (!d || typeof d !== 'object' || d.cbEdit !== 1 || typeof d.method !== 'string') return
     peerOrigin = ev.origin
     const id = d.id
@@ -125,8 +135,20 @@ export function createBridge(opts: BridgeOptions): Bridge {
     else if (event === 'ready') post({ cbEdit: 1, event, ...data }, '*')
   }
 
+  function request(event: string, data: Record<string, unknown> = {}, timeoutMs = 15000): Promise<boolean> {
+    if (!peerOrigin) return Promise.resolve(false)
+    const id = `${Date.now().toString(36)}-${++seq}`
+    const key = `${event}Result:${id}`
+    return new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => { pending.delete(key); resolve(false) }, timeoutMs)
+      pending.set(key, (ok) => { clearTimeout(timer); resolve(ok) })
+      emit(event, { ...data, id })
+    })
+  }
+
   return {
     emit,
+    request,
     ready: (chrome) => emit('ready', { version: 1, tool, ...(chrome ? { chrome } : {}) }),
     dirty: (dirty) => emit('dirty', { dirty }),
     progress: (pct, label) => emit('progress', { pct, label }),

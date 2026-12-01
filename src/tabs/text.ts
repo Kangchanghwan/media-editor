@@ -1,5 +1,6 @@
 import { h } from '../lib/dom'
 import { t } from '../lib/i18n'
+import { clampShareText, MAX_SHARE_TEXT } from '../lib/shareText'
 import { joinReading, splitLineIntoWords } from '../lib/ocrWords'
 import * as ocr from '../photo/ocr'
 import { ocrDownloadMB, type OcrLang } from '../photo/ocrManifest'
@@ -37,8 +38,10 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
   panel.append(section(null, langRow), stateEl, listEl)
 
   // ---- 떠 있는 동작 막대: 복사만
+  const inRoom = !!host.bridge
   const copyBtn = h('button', {}, t('ocrCopy'))
-  const bar = h('div', { class: 'float-bar', hidden: true }, copyBtn)
+  const sendBtn = inRoom ? h('button', {}, t('ocrSendRoom')) : null
+  const bar = h('div', { class: 'float-bar', hidden: true }, copyBtn, ...(sendBtn ? [sendBtn] : []))
   preview.append(bar)
 
   const labelled = () => layer.selected.filter((b) => b.label)
@@ -49,7 +52,17 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
     await copyText(joinReading(sel))
     host.toast(t('ocrCopied'))
   }
+  async function sendToRoom(text: string) {
+    if (!host.bridge) return
+    const { text: out, cut } = clampShareText(text)
+    if (!out) return
+    const ok = await host.bridge.request('shareText', { text: out })
+    if (!alive) return
+    host.toast(ok ? (cut ? t('ocrTooLong', { n: MAX_SHARE_TEXT }) : t('ocrSent')) : t('ocrSendFail'))
+  }
+  const doSend = () => { const sel = asWords(labelled()); if (sel.length) void sendToRoom(joinReading(sel)) }
   copyBtn.addEventListener('click', () => void doCopy())
+  sendBtn?.addEventListener('click', doSend)
   bar.addEventListener('pointerdown', (e) => e.stopPropagation())
 
   function placeBar() {
@@ -76,7 +89,7 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
     listEl.replaceChildren(h('div', { class: 'line-list' }, ...rows), h('div', { class: 'row' }, textButton(t('ocrCopyAll'), async () => {
       await copyText(joinReading(asWords(layer.boxes.filter((b) => b.label))))
       host.toast(t('ocrCopied'))
-    })))
+    }), ...(inRoom ? [textButton(t('ocrSendAll'), () => void sendToRoom(joinReading(asWords(layer.boxes.filter((b) => b.label)))))] : [])))
   }
 
   /** 선택된 단어가 걸친 줄 수 */
@@ -85,7 +98,11 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
   function renderPrimary() {
     if (state !== 'done') { shell.setPrimary(null); return }
     const n = selectedLines()
-    shell.setPrimary(primaryButton(n ? t('copyLines', { n }) : t('ocrCopy'), () => void doCopy(), n === 0))
+    if (inRoom) {
+      shell.setPrimary(h('div', { class: 'row' }, primaryButton(n ? t('ocrSendLines', { n }) : t('ocrSendRoom'), doSend, n === 0), textButton(t('ocrCopyShort'), () => void doCopy())))
+    } else {
+      shell.setPrimary(primaryButton(n ? t('copyLines', { n }) : t('ocrCopy'), () => void doCopy(), n === 0))
+    }
   }
 
   function renderState() {

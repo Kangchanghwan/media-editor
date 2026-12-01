@@ -146,3 +146,30 @@ describe('params', () => {
     expect(parseParams('?tool=zzz&lang=fr&theme=x', false)).toMatchObject({ tool: null, lang: 'ko', theme: 'light' })
   })
 })
+
+describe('request / shareText', () => {
+  const origin = 'https://clipboardapp.org'
+  it('부모 origin 을 알면 shareText 를 보내고 shareTextResult 로 결과를 받는다', async () => {
+    const s = setup()
+    await s.send(origin, { cbEdit: 1, id: 'x', method: 'state', args: {} })
+    s.sent.length = 0
+    const p = s.bridge.request('shareText', { text: '안녕' })
+    const m = s.sent[0].msg
+    expect(m).toMatchObject({ cbEdit: 1, event: 'shareText', text: '안녕' })
+    expect(s.sent[0].origin).toBe(origin)
+    await s.send(origin, { cbEdit: 1, event: 'shareTextResult', id: m.id, ok: true })
+    expect(await p).toBe(true)
+  })
+  it('ok:false 와 시간 초과는 false, 모르는 origin 은 무시', async () => {
+    const s = setup()
+    await s.send(origin, { cbEdit: 1, id: 'x', method: 'state', args: {} })
+    const p = s.bridge.request('shareText', { text: 'a' })
+    await s.send('https://evil.com', { cbEdit: 1, event: 'shareTextResult', id: s.sent.at(-1)!.msg.id, ok: true })
+    await s.send(origin, { cbEdit: 1, event: 'shareTextResult', id: s.sent.at(-1)!.msg.id, ok: false })
+    expect(await p).toBe(false)
+    expect(await s.bridge.request('shareText', { text: 'b' }, 10)).toBe(false)
+  })
+  it('부모를 모르면 즉시 false', async () => {
+    expect(await setup().bridge.request('shareText', { text: 'a' })).toBe(false)
+  })
+})
