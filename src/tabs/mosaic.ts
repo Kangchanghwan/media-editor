@@ -14,7 +14,7 @@ import { actionButton, checkbox, chip, emptyState, primaryButton, section, segme
 const FACE = 1
 
 /** 모자이크(픽셀화): 기본은 사진 전체, "선택 영역만 처리"를 켜면 사각형·브러시·얼굴로 고른 곳만 */
-export function mount({ session, preview, panel, host, shell }: TabCtx) {
+export function mount({ session, preview, panel, host, shell, setExporter }: TabCtx) {
   let selOnly = false
   let tool: 'rect' | 'brush' = 'rect'
   let block = DEFAULT_BLOCK
@@ -75,16 +75,22 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
   // ---- 적용 (되돌리기/다시 실행은 앱 공통)
   function renderApply() {
     const empty = selOnly && layer.selected.length === 0 && !brushOn()
-    shell.setPrimary(primaryButton(t('apply'), apply, empty))
+    shell.setPrimary(primaryButton(t('apply'), () => apply(), empty))
   }
-  function apply() {
+  function apply(silent = false) {
     const out = renderMosaic(session.canvas, opts(), base ?? undefined)
     if (!out) return
     session.edit((ctx) => { ctx.putImageData(out, 0, 0) })
     layer.clear(); brush.clear(); invalidate(); faceDone = null
     renderStatus(); redraw(); renderApply(); shell.refreshHistory()
-    host.toast(t('apply'))
+    if (!silent) host.toast(t('apply'))
   }
+  // 적용을 누르지 않고 내려받기·방에 올리기를 해도 화면의 '처리 후' 결과가 나가게 한다
+  setExporter(async () => {
+    const empty = selOnly && layer.selected.length === 0 && !brushOn()
+    if (!empty) apply(true)
+    return session.export()
+  })
 
   // ---- 패널
   function renderToggle() {
@@ -156,6 +162,6 @@ export function mount({ session, preview, panel, host, shell }: TabCtx) {
   return () => {
     alive = false; hintEl.remove(); cmp.el.remove(); off(); clearTimeout(timer)
     layer.destroy(); brush.destroy(); session.canvas.style.display = ''
-    shell.setPrimary(null); shell.busy(false)
+    shell.setPrimary(null); shell.busy(false); setExporter(null)
   }
 }
