@@ -32,7 +32,7 @@ export function clampTrim(start: number, end: number, duration: number): { start
   if (s > duration) s = Math.max(0, duration - 0.1)
   if (e - s < 0.1) e = Math.min(duration, s + 0.1)
   if (e - s < 0.1) s = Math.max(0, e - 0.1)
-  return { start: +s.toFixed(2), end: +e.toFixed(2) }
+  return { start: +s.toFixed(3), end: +e.toFixed(3) }
 }
 
 export function fmtTime(sec: number): string {
@@ -53,4 +53,53 @@ export function dragHandle(which: 'start' | 'end', time: number, start: number, 
 export function estimateBytes(originalBytes: number, fullDuration: number, trimmed: number, targetBytes: number | null): number {
   const est = originalBytes * Math.min(1, trimmed / Math.max(0.1, fullDuration))
   return Math.round(targetBytes != null && est > targetBytes ? targetBytes : est)
+}
+
+/** 캡컷(CapCut PC) 단축키를 따라 만든 영상 편집 동작 */
+export type VideoKeyAction =
+  | 'play' | 'prevFrame' | 'nextFrame' | 'back1s' | 'fwd1s'
+  | 'prevPoint' | 'nextPoint' | 'trimLeft' | 'trimRight' | 'undo' | 'redo' | 'save'
+
+export interface KeyLike { key: string; code?: string; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }
+
+/**
+ * Space 재생/정지, ←/→ 한 프레임, Shift+←/→ 1초, ↑/↓ 이전/다음 편집점(시작·끝),
+ * Q 재생 위치 왼쪽 잘라내기(시작점), W 오른쪽 잘라내기(끝점),
+ * Ctrl/Cmd+Z 되돌리기, Ctrl/Cmd+Shift+Z·Ctrl+Y 다시하기, Ctrl/Cmd+S 만들어서 저장.
+ * Q/W 는 한글 입력 상태에서도 되도록 code(KeyQ/KeyW)로도 본다.
+ */
+export function videoKeyAction(e: KeyLike): VideoKeyAction | null {
+  if (e.altKey) return null
+  const mod = !!(e.ctrlKey || e.metaKey)
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key
+  const code = e.code || ''
+  if (mod) {
+    if (k === 's' || code === 'KeyS') return 'save'
+    if (k === 'z' || code === 'KeyZ') return e.shiftKey ? 'redo' : 'undo'
+    if (k === 'y' || code === 'KeyY') return 'redo'
+    return null
+  }
+  if (k === ' ' || code === 'Space') return 'play'
+  if (k === 'ArrowLeft') return e.shiftKey ? 'back1s' : 'prevFrame'
+  if (k === 'ArrowRight') return e.shiftKey ? 'fwd1s' : 'nextFrame'
+  if (k === 'ArrowUp') return 'prevPoint'
+  if (k === 'ArrowDown') return 'nextPoint'
+  if (e.shiftKey) return null
+  if (k === 'q' || code === 'KeyQ') return 'trimLeft'
+  if (k === 'w' || code === 'KeyW') return 'trimRight'
+  return null
+}
+
+/** 한 프레임 이동 뒤 시간. 프레임 경계에 맞춘다 */
+export function stepFrame(time: number, fps: number, dir: 1 | -1, duration: number): number {
+  const f = fps > 0 && Number.isFinite(fps) ? fps : 30
+  const idx = Math.round(time * f) + dir
+  return Math.min(duration, Math.max(0, idx / f))
+}
+
+/** 재생 위치 기준 이전/다음 편집점(0, 시작, 끝, 길이) */
+export function nextPoint(time: number, points: number[], dir: 1 | -1): number {
+  const ps = [...new Set(points)].sort((a, b) => a - b)
+  if (dir > 0) return ps.find((p) => p > time + 0.001) ?? ps[ps.length - 1]
+  return [...ps].reverse().find((p) => p < time - 0.001) ?? ps[0]
 }

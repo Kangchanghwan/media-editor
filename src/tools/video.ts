@@ -1,7 +1,7 @@
 import { BridgeError, type ExportResult } from '../lib/bridge'
-import { h, fmtBytes } from '../lib/dom'
+import { h, fmtBytes, download } from '../lib/dom'
 import { t } from '../lib/i18n'
-import { clampTrim, computeVideoBitrate, dragHandle, estimateBytes, fitSize, fmtTime, needsBitrateCap, timeToFrac } from '../lib/videoMath'
+import { clampTrim, computeVideoBitrate, dragHandle, estimateBytes, fitSize, fmtTime, needsBitrateCap, nextPoint, stepFrame, timeToFrac, videoKeyAction } from '../lib/videoMath'
 import { icon } from '../ui/icons'
 import { chip, numberInput, primaryButton, progressBlock, section, segment } from '../ui/widgets'
 import { targetBytes } from '../lib/fit'
@@ -40,6 +40,15 @@ const factory: ToolFactory = (host) => {
   let alive = true
   let prog: ReturnType<typeof progressBlock> | null = null
   let status = ''
+  let fps = 30
+  const undoStack: { start: number; end: number }[] = []
+  const redoStack: { start: number; end: number }[] = []
+  function pushUndo() {
+    const last = undoStack[undoStack.length - 1]
+    if (last && last.start === start && last.end === end) return
+    undoStack.push({ start, end }); if (undoStack.length > 100) undoStack.shift()
+    redoStack.length = 0
+  }
 
   // ---- 캔버스: 미리보기
   const video = h('video', { playsinline: true, preload: 'metadata' }) as HTMLVideoElement
@@ -96,6 +105,7 @@ const factory: ToolFactory = (host) => {
     line.setPointerCapture(e.pointerId)
     const target = e.target as HTMLElement
     dragWho = target === hStart ? 'start' : target === hEnd ? 'end' : 'seek'
+    if (dragWho !== 'seek') pushUndo()
     if (dragWho === 'seek') { video.currentTime = timeAt(e); paintHead() }
   })
   line.addEventListener('pointermove', (e) => {
@@ -110,9 +120,11 @@ const factory: ToolFactory = (host) => {
   line.addEventListener('pointercancel', stopDrag)
   for (const [el, who] of [[hStart, 'start'], [hEnd, 'end']] as const) {
     el.addEventListener('keydown', (e) => {
-      const d = e.key === 'ArrowLeft' ? -0.1 : e.key === 'ArrowRight' ? 0.1 : 0
+      const step = e.shiftKey ? 1 : 1 / fps
+      const d = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
       if (!d) return
-      e.preventDefault()
+      e.preventDefault(); e.stopPropagation()
+      pushUndo()
       const c = dragHandle(who, (who === 'start' ? start : end) + d, start, end, duration)
       setTrim(c, who === 'start' ? c.start : c.end)
     })
@@ -120,7 +132,7 @@ const factory: ToolFactory = (host) => {
   function timeField(label: string, value: number, on: (n: number) => void) {
     const btn = h('button', { class: 'text-btn', 'aria-label': label, title: label, onclick: () => {
       const inp = h('input', { type: 'number', step: '0.1', min: '0', max: String(duration), value: value.toFixed(1), 'aria-label': label }) as HTMLInputElement
-      const done = () => { const v = parseFloat(inp.value); if (Number.isFinite(v)) on(v); else renderTimes() }
+      const done = () => { const v = parseFloat(inp.value); if (Number.isFinite(v)) { pushUndo(); on(v) } else renderTimes() }
       inp.addEventListener('change', done)
       inp.addEventListener('blur', done)
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') inp.blur() })
@@ -173,10 +185,11 @@ const factory: ToolFactory = (host) => {
         chip('1080p', maxShort === 1080, () => { maxShort = 1080; markDirty(); renderPanel() }, busyNow),
         chip('720p', maxShort === 720, () => { maxShort = 720; markDirty(); renderPanel() }, busyNow))),
       ...(status ? [h('div', { class: 'muted' }, status)] : []),
+      h('div', { class: 'muted vkeys' }, t('vKeys')),
     )
     renderSummary()
     if (running) { prog ??= progressBlock(() => { cancelled = true; void running?.cancel() }); shell.setPrimary(prog.el) }
-    else { prog = null; shell.setPrimary(primaryButton(t('vMake'), () => void convert().catch(() => {}))) }
+    else { prog = null; shell.setPrimary(primaryButton(t(host.bridge ? 'vMakeRoom' : 'vMakeDl'), () => void makeAndSave())) }
   }
   function renderSummary() {
     if (!file) return
@@ -235,6 +248,53 @@ const factory: ToolFactory = (host) => {
     }
   }
 
+  /** 만들기 = 변환 + 저장. 방 안(embed)이면 부모에게 '방에 새 파일로 올리기'를 요청하고, 단독 화면이면 내려받는다 */
+  async function makeAndSave() {
+    if (running) return
+    try {
+      if (!result) await convert()
+    } catch { return }
+    const r = result
+    if (!r) return
+    const base = name.replace(/\.[^.]+$/, '') || 'video'
+    if (host.bridge) {
+      const ok = await host.bridge.request('saveRequest', {}, 5000)
+      if (!ok) host.toast(t('vSaveFail'))
+    } else {
+      download(r.bytes.slice(0), `${base}.${r.fmt}`, r.fmt === 'mp4' ? 'video/mp4' : 'video/webm')
+      dirty = false; host.notifyDirty(false)
+    }
+  }
+
+  // ---- 단축키 (캡컷 PC 기준)
+  function seek(tm: number) { video.pause(); video.currentTime = Math.min(duration, Math.max(0, tm)); paintHead() }
+  function onKey(e: KeyboardEvent) {
+    if (!file || e.defaultPrevented || e.isComposing) return
+    const el = e.target as HTMLElement | null
+    if (el && (el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]'))) return
+    const act = videoKeyAction(e)
+    if (!act) return
+    if ((act === 'prevFrame' || act === 'nextFrame' || act === 'back1s' || act === 'fwd1s') && (el === hStart || el === hEnd)) return
+    if (running && act !== 'play') return
+    e.preventDefault()
+    const now = video.currentTime || 0
+    switch (act) {
+      case 'play': if (!running) playBtn.click(); break
+      case 'prevFrame': seek(stepFrame(now, fps, -1, duration)); break
+      case 'nextFrame': seek(stepFrame(now, fps, 1, duration)); break
+      case 'back1s': seek(now - 1); break
+      case 'fwd1s': seek(now + 1); break
+      case 'prevPoint': seek(nextPoint(now, [0, start, end, duration], -1)); break
+      case 'nextPoint': seek(nextPoint(now, [0, start, end, duration], 1)); break
+      case 'trimLeft': { if (now >= end - 0.1) { host.toast(t('vTrimNo')); break } pushUndo(); setTrim(clampTrim(now, end, duration)); break }
+      case 'trimRight': { if (now <= start + 0.1) { host.toast(t('vTrimNo')); break } pushUndo(); setTrim(clampTrim(start, now, duration)); break }
+      case 'undo': { const p = undoStack.pop(); if (p) { redoStack.push({ start, end }); setTrim(p) } break }
+      case 'redo': { const n = redoStack.pop(); if (n) { undoStack.push({ start, end }); setTrim(n) } break }
+      case 'save': void makeAndSave(); break
+    }
+  }
+  window.addEventListener('keydown', onKey)
+
   const tool: Tool = {
     async open(n, bytes) {
       name = n
@@ -251,12 +311,14 @@ const factory: ToolFactory = (host) => {
         vh = await vt.getDisplayHeight()
         duration = await input.computeDuration()
         hasAudio = !!(await input.getPrimaryAudioTrack())
+        try { const st = await vt.computePacketStats(90); if (st.averagePacketRate > 1 && st.averagePacketRate < 241) fps = st.averagePacketRate } catch { fps = 30 }
       } catch (e: any) {
         throw e instanceof BridgeError ? e : new BridgeError('DECODE_FAILED', t('decodeFailed'))
       } finally { input.dispose() }
       start = 0; end = +duration.toFixed(2)
       fmt = 'mp4'
       result = null; dirty = false
+      undoStack.length = 0; redoStack.length = 0
       shell.stage.replaceChildren(vid)
       shell.setItems([], () => {})
       shell.setFile(name, `${vw}×${vh} · ${fmtTime(duration)} · ${fmtBytes(file.size)}`)
@@ -277,7 +339,7 @@ const factory: ToolFactory = (host) => {
     },
     isDirty: () => dirty,
     markSaved() { dirty = false },
-    dispose() { alive = false; video.pause(); if (url) URL.revokeObjectURL(url); void running?.cancel() },
+    dispose() { alive = false; window.removeEventListener('keydown', onKey); video.pause(); if (url) URL.revokeObjectURL(url); void running?.cancel() },
   }
   return tool
 }
