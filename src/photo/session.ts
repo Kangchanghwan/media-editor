@@ -114,6 +114,14 @@ export class PhotoSession {
     this.version++
   }
 
+  /** 현재 캔버스를 원본 해상도 한 쪽 PDF 로 */
+  async exportPdf(): Promise<ExportResult> {
+    const base = this.name.replace(/\.[^.]+$/, '') || 'photo'
+    const { buildSinglePagePdf } = await import('./pdf')
+    const bytes = await buildSinglePagePdf(this.canvas, this.kind)
+    return { bytes, ext: 'pdf', mime: 'application/pdf', name: `${base}.pdf` }
+  }
+
   /** 아직 아무 처리도 안 했으면 원본(또는 바이트 수준 가공본) 그대로, 아니면 canvas 를 인코딩해서 돌려준다 */
   async export(): Promise<ExportResult> {
     const base = this.name.replace(/\.[^.]+$/, '') || 'photo'

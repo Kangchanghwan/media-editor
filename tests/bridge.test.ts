@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { createBridge, isAllowedOrigin, BridgeError } from '../src/lib/bridge'
+import { PDFDocument } from 'pdf-lib'
+import { buildSinglePagePdf } from '../src/photo/pdf'
 import { parseParams } from '../src/lib/params'
 
 function setup(over: any = {}) {
@@ -171,5 +173,30 @@ describe('request / shareText', () => {
   })
   it('부모를 모르면 즉시 false', async () => {
     expect(await setup().bridge.request('shareText', { text: 'a' })).toBe(false)
+  })
+})
+
+const PNG_1x1 = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0))
+
+describe('pdf 내보내기', () => {
+  it('format=pdf 가 핸들러까지 전달되고 {bytes, ext:pdf} 로 응답된다', async () => {
+    let got: any
+    const s = setup({ export: async (a: any) => { got = a; return { bytes: new Uint8Array([0x25, 0x50, 0x44, 0x46]).buffer, ext: 'pdf', mime: 'application/pdf' } } })
+    await s.send('https://clipboardapp.org', { cbEdit: 1, id: 'p', method: 'export', args: { format: 'pdf' } })
+    expect(got.format).toBe('pdf')
+    expect(s.sent[0].msg.result.ext).toBe('pdf')
+  })
+  it('이미지를 원본 크기 한 쪽 PDF 로 만든다', async () => {
+    const cv: any = { width: 640, height: 480, toBlob: (cb: any) => cb(new Blob([PNG_1x1], { type: 'image/png' })) }
+    const buf = await buildSinglePagePdf(cv, 'webp')
+    expect(new TextDecoder().decode(new Uint8Array(buf).slice(0, 4))).toBe('%PDF')
+    const doc = await PDFDocument.load(buf)
+    expect(doc.getPageCount()).toBe(1)
+    expect(doc.getPage(0).getSize()).toEqual({ width: 640, height: 480 })
+  })
+  it('너무 큰 이미지는 A4 비율로 줄인다', async () => {
+    const cv: any = { width: 20000, height: 10000, toBlob: (cb: any) => cb(new Blob([PNG_1x1], { type: 'image/png' })) }
+    const doc = await PDFDocument.load(await buildSinglePagePdf(cv, 'png'))
+    expect(doc.getPage(0).getSize().width).toBeCloseTo(841.89, 1)
   })
 })
