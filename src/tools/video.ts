@@ -330,7 +330,8 @@ const factory: ToolFactory = (host) => {
       paintTimeline(); renderTimes(); renderPanel(); paintPlay()
       void makeFilm()
     },
-    async export(): Promise<ExportResult> {
+    async export(format?: string): Promise<ExportResult> {
+      if (format === 'pdf') throw new BridgeError('UNSUPPORTED', 'pdf export is not supported for video')
       if (!file) throw new BridgeError('NOT_OPENED', 'no video opened')
       if (!result) await convert()
       const r = result!

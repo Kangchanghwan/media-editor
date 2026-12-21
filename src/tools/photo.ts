@@ -75,8 +75,9 @@ const factory: ToolFactory = (host) => {
       updateFile()
       if (tabs[0]) await selectTab(tabs[0].id)
     },
-    async export(): Promise<ExportResult> {
+    async export(format?: string): Promise<ExportResult> {
       if (!session) throw new BridgeError('NOT_OPENED', 'no photo opened')
+      if (format === 'pdf') return session.exportPdf()
       if (tabExporter) return tabExporter()
       return session.export()
     },
