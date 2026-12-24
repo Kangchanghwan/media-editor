@@ -63,7 +63,7 @@ export interface BridgeOptions {
 export interface Bridge {
   emit(event: string, data?: Record<string, unknown>): void
   /** 부모에게 이벤트를 보내고 `${event}Result` {id, ok} 응답을 기다린다. 시간 초과/실패는 false */
-  request(event: string, data?: Record<string, unknown>, timeoutMs?: number): Promise<boolean>
+  request(event: string, data?: Record<string, unknown>, timeoutMs?: number, transfer?: Transferable[]): Promise<boolean>
   ready(chrome?: { bg: string; fg: string; border: string }): void
   dirty(dirty: boolean): void
   progress(pct: number | null, label: string): void
@@ -129,25 +129,25 @@ export function createBridge(opts: BridgeOptions): Bridge {
   }
   win.addEventListener('message', onMessage)
 
-  function emit(event: string, data: Record<string, unknown> = {}) {
+  function emit(event: string, data: Record<string, unknown> = {}, transfer: Transferable[] = []) {
     // 부모 origin 을 모르는 동안은 ready 만 '*' 로 보낸다(민감한 내용 없음). 그 외 이벤트는 알 때까지 보내지 않는다.
-    if (peerOrigin) post({ cbEdit: 1, event, ...data }, peerOrigin)
+    if (peerOrigin) post({ cbEdit: 1, event, ...data }, peerOrigin, transfer)
     else if (event === 'ready') post({ cbEdit: 1, event, ...data }, '*')
   }
 
-  function request(event: string, data: Record<string, unknown> = {}, timeoutMs = 15000): Promise<boolean> {
+  function request(event: string, data: Record<string, unknown> = {}, timeoutMs = 15000, transfer: Transferable[] = []): Promise<boolean> {
     if (!peerOrigin) return Promise.resolve(false)
     const id = `${Date.now().toString(36)}-${++seq}`
     const key = `${event}Result:${id}`
     return new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => { pending.delete(key); resolve(false) }, timeoutMs)
       pending.set(key, (ok) => { clearTimeout(timer); resolve(ok) })
-      emit(event, { ...data, id })
+      emit(event, { ...data, id }, transfer)
     })
   }
 
   return {
-    emit,
+    emit: (event, data) => emit(event, data),
     request,
     ready: (chrome) => emit('ready', { version: 1, tool, ...(chrome ? { chrome } : {}) }),
     dirty: (dirty) => emit('dirty', { dirty }),

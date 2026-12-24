@@ -155,7 +155,20 @@ details.adv[open] > summary { margin-bottom:10px; }
 .vid { position:relative; display:flex; }
 .vid video { width:100%; height:100%; display:block; background:#000; }
 .vid .vplay { position:absolute; left:50%; top:50%; width:56px; height:56px; margin:-28px 0 0 -28px; border-radius:50%; padding:0; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.55); border-color:transparent; color:#fff; }
-.vid .vtime { position:absolute; left:8px; bottom:8px; padding:1px 8px; border-radius:999px; background:rgba(0,0,0,.6); color:#fff; font-size:12px; font-variant-numeric:tabular-nums; }
+.frame-row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+.frame-nav { display:flex; align-items:center; gap:8px; }
+.frame-nav button { width:36px; padding:0; background:var(--bg); display:inline-flex; align-items:center; justify-content:center; }
+.frame-nav .vtime { min-width:104px; text-align:center; font-size:13px; font-variant-numeric:tabular-nums; }
+.frame-save { display:inline-flex; align-items:center; justify-content:center; gap:6px; background:var(--bg); font-weight:500; white-space:nowrap; }
+.frame-save kbd { font:inherit; font-size:11px; line-height:1; font-weight:400; color:var(--muted); border:1px solid var(--border); border-radius:4px; padding:2px 5px; }
+.frame-card { position:absolute; right:12px; bottom:12px; z-index:5; max-width:calc(100% - 24px); display:flex; align-items:center; gap:12px; padding:8px 12px 8px 8px; background:var(--bg); border:1px solid var(--border); border-radius:8px; box-shadow:0 4px 16px rgba(0,0,0,.18); }
+.frame-card canvas { flex:none; max-width:96px; max-height:64px; border-radius:4px; }
+.frame-card .fc-text { min-width:0; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+.frame-card .fc-text > div { margin-top:3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.frame-card .fc-title { display:flex; align-items:center; gap:4px; font-size:14px; font-weight:600; color:var(--fg); }
+.frame-card .fc-title svg { flex:none; color:var(--ok); }
+.frame-card.err .fc-title svg { color:var(--danger); }
+.frame-card button { flex:none; }
 .timeline { position:relative; height:56px; border-radius:8px; background:var(--panel); touch-action:none; user-select:none; }
 .timeline .film { position:absolute; inset:0; display:flex; overflow:hidden; border-radius:8px; }
 .timeline .film canvas { flex:1; min-width:0; height:100%; object-fit:cover; }

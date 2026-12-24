@@ -2,6 +2,7 @@ import { BridgeError, type ExportResult } from '../lib/bridge'
 import { h, fmtBytes, download } from '../lib/dom'
 import { t } from '../lib/i18n'
 import { clampTrim, computeVideoBitrate, dragHandle, estimateBytes, fitSize, fmtTime, needsBitrateCap, nextPoint, stepFrame, timeToFrac, videoKeyAction } from '../lib/videoMath'
+import { frameFileName, grabFrame, readFrameTimes, stepFrameTimes, type GrabbedFrame } from '../lib/frame'
 import { icon } from '../ui/icons'
 import { chip, numberInput, primaryButton, progressBlock, section, segment } from '../ui/widgets'
 import { targetBytes } from '../lib/fit'
@@ -41,6 +42,7 @@ const factory: ToolFactory = (host) => {
   let prog: ReturnType<typeof progressBlock> | null = null
   let status = ''
   let fps = 30
+  let frameTimes: number[] = [] // 실제 프레임 시각. 읽기 전에는 비어 있고 평균 fps 로 옮긴다
   const undoStack: { start: number; end: number }[] = []
   const redoStack: { start: number; end: number }[] = []
   function pushUndo() {
@@ -54,7 +56,7 @@ const factory: ToolFactory = (host) => {
   const video = h('video', { playsinline: true, preload: 'metadata' }) as HTMLVideoElement
   const playBtn = h('button', { class: 'vplay', 'aria-label': t('vPlay') }, icon('play', 26)) as HTMLButtonElement
   const timeEl = h('span', { class: 'vtime' }, '0:00.0 / 0:00.0')
-  const vid = h('div', { class: 'vid' }, video, playBtn, timeEl)
+  const vid = h('div', { class: 'vid' }, video, playBtn)
   function paintPlay() {
     const playing = !video.paused && !video.ended
     playBtn.replaceChildren(icon(playing ? 'pause' : 'play', 26))
@@ -67,6 +69,86 @@ const factory: ToolFactory = (host) => {
   vid.addEventListener('click', (e) => { if (e.target === video) playBtn.click() })
   video.addEventListener('play', () => { paintPlay(); tick() })
   video.addEventListener('pause', paintPlay)
+
+  // ---- 장면 저장 (보고 있는 프레임 한 장을 원본 크기 PNG 로)
+  // 지금 화면에 실제로 그려진 프레임의 시각. currentTime 은 재생 중 화면보다 앞서갈 수 있다
+  let shown: number | null = null
+  let frameBusy = false
+  let roomTakesFrames = false
+  let cardTimer: ReturnType<typeof setTimeout> | undefined
+  const frameCard = h('div', { class: 'frame-card', role: 'status', hidden: true })
+  const saveFrameBtn = h('button', { class: 'frame-save', 'aria-keyshortcuts': 'F', onclick: () => void saveFrame() })
+  const frameRow = h('div', { class: 'frame-row' },
+    h('div', { class: 'frame-nav' },
+      h('button', { 'aria-label': t('vPrevFrame'), title: t('vPrevFrame'), onclick: () => step(-1) }, icon('chevronLeft', 18)),
+      timeEl,
+      h('button', { 'aria-label': t('vNextFrame'), title: t('vNextFrame'), onclick: () => step(1) }, icon('chevron', 18))),
+    saveFrameBtn)
+  function paintSaveFrame() {
+    saveFrameBtn.disabled = frameBusy || !!running
+    saveFrameBtn.replaceChildren(icon('camera', 18), frameBusy ? t('vFrameBusy') : t('vFrame'), h('kbd', { 'aria-hidden': 'true' }, 'F'))
+  }
+  function watchShown() {
+    if (!alive || !video.requestVideoFrameCallback) return
+    video.requestVideoFrameCallback((_now, meta) => { shown = meta.mediaTime; watchShown() })
+  }
+  video.addEventListener('seeking', () => { shown = null })
+  watchShown()
+  function step(dir: 1 | -1) {
+    const now = video.currentTime || 0
+    seek(frameTimes.length ? stepFrameTimes(frameTimes, now, dir) : stepFrame(now, fps, dir, duration))
+  }
+  /** 멈춘 뒤 화면에 보이는 프레임의 시각 */
+  async function shownTime(): Promise<number> {
+    if (!video.paused) { video.pause(); await new Promise((r) => setTimeout(r, 60)) } // 멈추는 순간 그려지던 프레임까지 기다린다
+    for (let i = 0; i < 25 && (video.seeking || shown == null); i++) await new Promise((r) => setTimeout(r, 20))
+    return shown ?? video.currentTime
+  }
+  function hideCard() { clearTimeout(cardTimer); frameCard.hidden = true }
+  function showCard(title: string, ok: boolean, f: GrabbedFrame | null, fname = '', retry = false) {
+    clearTimeout(cardTimer)
+    frameCard.classList.toggle('err', !ok)
+    const parts: (HTMLElement | null)[] = [
+      f?.canvas ?? null,
+      h('div', { class: 'fc-text' },
+        h('div', { class: 'fc-title' }, icon(ok ? 'check' : 'x', 16), title),
+        f ? h('div', { title: fname }, fname) : null,
+        f ? h('div', {}, `${f.width}×${f.height} · ${fmtBytes(f.blob.size)}`) : null,
+        f?.hdr ? h('div', {}, t('vFrameHdr')) : null),
+      retry && f ? h('button', { onclick: async () => { download(await f.blob.arrayBuffer(), fname, 'image/png'); hideCard() } }, t('download')) : null,
+    ]
+    frameCard.replaceChildren(...parts.filter((n) => n != null))
+    frameCard.hidden = false
+    if (!retry) cardTimer = setTimeout(hideCard, 5000)
+  }
+  /** 방 안(embed)이면 방에 새 파일로 올리고, 단독 화면이면 내려받는다. 자르기 구간과 변경 표시는 건드리지 않는다 */
+  async function saveFrame() {
+    if (!file || frameBusy || running) return
+    saveFrameBtn.style.minWidth = saveFrameBtn.offsetWidth + 'px' // '저장하는 중…' 으로 바뀌어도 폭이 줄지 않게
+    frameBusy = true
+    hideCard(); paintSaveFrame()
+    let f: GrabbedFrame | null = null
+    let fname = ''
+    try {
+      f = await grabFrame(file, await shownTime())
+      fname = frameFileName(name, f.time)
+      // 배포 전부터 열려 있던 방 화면은 프레임을 받을 줄 모른다. 물어보고 답이 없으면 내려받는다
+      if (host.bridge && !roomTakesFrames) roomTakesFrames = await host.bridge.request('canShareFrame', {}, 1500)
+      if (host.bridge && roomTakesFrames) {
+        const bytes = await f.blob.arrayBuffer()
+        const ok = await host.bridge.request('shareFrame', { name: fname, bytes }, 180_000, [bytes])
+        if (alive) showCard(t(ok ? 'vFrameRoom' : 'vFrameRoomFail'), ok, f, fname, !ok)
+      } else {
+        download(await f.blob.arrayBuffer(), fname, 'image/png')
+        if (alive) showCard(t('vFrameDl'), true, f, fname)
+      }
+    } catch (e: any) {
+      if (alive) showCard(t(e?.code === 'UNSUPPORTED_CODEC' ? 'vCodecUnsupported' : 'vFrameFail'), false, null)
+    } finally {
+      frameBusy = false
+      paintSaveFrame()
+    }
+  }
 
   // ---- 타임라인
   const film = h('div', { class: 'film' })
@@ -170,6 +252,7 @@ const factory: ToolFactory = (host) => {
   ]
   function renderPanel() {
     if (!alive) return
+    paintSaveFrame()
     const custom = numberInput(targetMB && customOn ? targetMB : null, (v) => { targetMB = v; markDirty(); renderSummary() }, { min: 1, step: 1, placeholder: 'MB' })
     const busyNow = !!running
     shell.panel.replaceChildren(
@@ -280,8 +363,9 @@ const factory: ToolFactory = (host) => {
     const now = video.currentTime || 0
     switch (act) {
       case 'play': if (!running) playBtn.click(); break
-      case 'prevFrame': seek(stepFrame(now, fps, -1, duration)); break
-      case 'nextFrame': seek(stepFrame(now, fps, 1, duration)); break
+      case 'prevFrame': step(-1); break
+      case 'nextFrame': step(1); break
+      case 'saveFrame': if (!e.repeat) void saveFrame(); break
       case 'back1s': seek(now - 1); break
       case 'fwd1s': seek(now + 1); break
       case 'prevPoint': seek(nextPoint(now, [0, start, end, duration], -1)); break
@@ -319,14 +403,18 @@ const factory: ToolFactory = (host) => {
       fmt = 'mp4'
       result = null; dirty = false
       undoStack.length = 0; redoStack.length = 0
+      frameTimes = []; hideCard()
+      const opened = file
+      readFrameTimes(opened).then((ts) => { if (file === opened) frameTimes = ts }).catch(() => { /* 평균 fps 로 옮긴다 */ })
       shell.stage.replaceChildren(vid)
+      shell.stage.parentElement!.append(frameCard)
       shell.setItems([], () => {})
       shell.setFile(name, `${vw}×${vh} · ${fmtTime(duration)} · ${fmtBytes(file.size)}`)
       shell.setTitle(t('videoTitle'))
       shell.setZoomTarget(vid, vw, vh)
       shell.zoomEnabled(false)
       shell.strip.hidden = false
-      shell.strip.replaceChildren(line, timesEl)
+      shell.strip.replaceChildren(frameRow, line, timesEl)
       paintTimeline(); renderTimes(); renderPanel(); paintPlay()
       void makeFilm()
     },
@@ -340,7 +428,7 @@ const factory: ToolFactory = (host) => {
     },
     isDirty: () => dirty,
     markSaved() { dirty = false },
-    dispose() { alive = false; window.removeEventListener('keydown', onKey); video.pause(); if (url) URL.revokeObjectURL(url); void running?.cancel() },
+    dispose() { alive = false; clearTimeout(cardTimer); frameCard.remove(); window.removeEventListener('keydown', onKey); video.pause(); if (url) URL.revokeObjectURL(url); void running?.cancel() },
   }
   return tool
 }
