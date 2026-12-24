@@ -171,6 +171,17 @@ describe('request / shareText', () => {
     expect(await p).toBe(false)
     expect(await s.bridge.request('shareText', { text: 'b' }, 10)).toBe(false)
   })
+  it('shareFrame 은 이름과 바이트를 보내고 바이트를 transfer 로 넘긴다', async () => {
+    const s = setup()
+    await s.send(origin, { cbEdit: 1, id: 'x', method: 'state', args: {} })
+    s.sent.length = 0
+    const bytes = new ArrayBuffer(8)
+    const p = s.bridge.request('shareFrame', { name: 'a_00-01.000.png', bytes }, 1000, [bytes])
+    expect(s.sent[0].msg).toMatchObject({ event: 'shareFrame', name: 'a_00-01.000.png', bytes })
+    expect(s.sent[0].transfer).toEqual([bytes])
+    await s.send(origin, { cbEdit: 1, event: 'shareFrameResult', id: s.sent[0].msg.id, ok: true })
+    expect(await p).toBe(true)
+  })
   it('부모를 모르면 즉시 false', async () => {
     expect(await setup().bridge.request('shareText', { text: 'a' })).toBe(false)
   })

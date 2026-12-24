@@ -58,15 +58,15 @@ export function estimateBytes(originalBytes: number, fullDuration: number, trimm
 /** 캡컷(CapCut PC) 단축키를 따라 만든 영상 편집 동작 */
 export type VideoKeyAction =
   | 'play' | 'prevFrame' | 'nextFrame' | 'back1s' | 'fwd1s'
-  | 'prevPoint' | 'nextPoint' | 'trimLeft' | 'trimRight' | 'undo' | 'redo' | 'save'
+  | 'prevPoint' | 'nextPoint' | 'trimLeft' | 'trimRight' | 'undo' | 'redo' | 'save' | 'saveFrame'
 
 export interface KeyLike { key: string; code?: string; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }
 
 /**
  * Space 재생/정지, ←/→ 한 프레임, Shift+←/→ 1초, ↑/↓ 이전/다음 편집점(시작·끝),
- * Q 재생 위치 왼쪽 잘라내기(시작점), W 오른쪽 잘라내기(끝점),
+ * F 보고 있는 장면을 사진으로 저장, Q 재생 위치 왼쪽 잘라내기(시작점), W 오른쪽 잘라내기(끝점),
  * Ctrl/Cmd+Z 되돌리기, Ctrl/Cmd+Shift+Z·Ctrl+Y 다시하기, Ctrl/Cmd+S 만들어서 저장.
- * Q/W 는 한글 입력 상태에서도 되도록 code(KeyQ/KeyW)로도 본다.
+ * F/Q/W 는 한글 입력 상태에서도 되도록 code(KeyF/KeyQ/KeyW)로도 본다.
  */
 export function videoKeyAction(e: KeyLike): VideoKeyAction | null {
   if (e.altKey) return null
@@ -85,6 +85,7 @@ export function videoKeyAction(e: KeyLike): VideoKeyAction | null {
   if (k === 'ArrowUp') return 'prevPoint'
   if (k === 'ArrowDown') return 'nextPoint'
   if (e.shiftKey) return null
+  if (k === 'f' || code === 'KeyF') return 'saveFrame'
   if (k === 'q' || code === 'KeyQ') return 'trimLeft'
   if (k === 'w' || code === 'KeyW') return 'trimRight'
   return null
