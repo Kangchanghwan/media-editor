@@ -332,7 +332,7 @@ const factory: ToolFactory = (host) => {
   }
 
   /** 만들기 = 변환 + 저장. 방 안(embed)이면 부모에게 '방에 새 파일로 올리기'를 요청하고, 단독 화면이면 내려받는다 */
-  async function makeAndSave() {
+  async function makeAndSave(via: 'button' | 'key' = 'button') {
     if (running) return
     try {
       if (!result) await convert()
@@ -341,7 +341,7 @@ const factory: ToolFactory = (host) => {
     if (!r) return
     const base = name.replace(/\.[^.]+$/, '') || 'video'
     if (host.bridge) {
-      const ok = await host.bridge.request('saveRequest', {}, 5000)
+      const ok = await host.bridge.request('saveRequest', { via }, 5000) // 부모는 방에 올리지 않은 영상이면 단축키 저장을 내려받기로 처리한다
       if (!ok) host.toast(t('vSaveFail'))
     } else {
       download(r.bytes.slice(0), `${base}.${r.fmt}`, r.fmt === 'mp4' ? 'video/mp4' : 'video/webm')
@@ -374,7 +374,7 @@ const factory: ToolFactory = (host) => {
       case 'trimRight': { if (now <= start + 0.1) { host.toast(t('vTrimNo')); break } pushUndo(); setTrim(clampTrim(start, now, duration)); break }
       case 'undo': { const p = undoStack.pop(); if (p) { redoStack.push({ start, end }); setTrim(p) } break }
       case 'redo': { const n = redoStack.pop(); if (n) { undoStack.push({ start, end }); setTrim(n) } break }
-      case 'save': void makeAndSave(); break
+      case 'save': void makeAndSave('key'); break
     }
   }
   window.addEventListener('keydown', onKey)
