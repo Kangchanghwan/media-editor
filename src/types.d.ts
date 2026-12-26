@@ -16,3 +16,5 @@ declare module 'gifenc' {
   export function quantize(data: Uint8Array | Uint8ClampedArray, max: number, o?: { format?: string; oneBitAlpha?: boolean | number }): number[][]
   export function applyPalette(data: Uint8Array | Uint8ClampedArray, palette: number[][], format?: string): Uint8Array
 }
+/** 배경 지우기 실행 엔진(gzip) 주소. vite.config.ts 가 넣는다 */
+declare const __ORT_WASM__: string

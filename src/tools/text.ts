@@ -1,0 +1,87 @@
+import { BridgeError, type ExportResult } from '../lib/bridge'
+import { parseCsv, writeCsv } from '../lib/csv'
+import { fmtBytes, h } from '../lib/dom'
+import { t } from '../lib/i18n'
+import { decodeText, encodeText, eolOf, type Decoded } from '../lib/textCodec'
+import { createCode } from '../text/code'
+import { createGrid, type Grid } from '../text/grid'
+import { icon } from '../ui/icons'
+import { actionButton, segment } from '../ui/widgets'
+import type { Tool, ToolFactory } from './types'
+
+const MIME: Record<string, string> = { csv: 'text/csv', md: 'text/markdown', txt: 'text/plain' }
+
+/** txt·md·csv 고치기. 고치지 않은 부분, 인코딩, 줄바꿈은 원래대로 돌려준다 */
+const factory: ToolFactory = (host) => {
+  const { shell } = host
+  let orig: Uint8Array<ArrayBuffer> | null = null
+  let name = '', ext = 'txt'
+  let src: Decoded = { text: '', enc: 'utf-8', bom: false }
+  let eol = '\n'
+  let code: ReturnType<typeof createCode> | null = null
+  let grid: Grid | null = null
+  let dirty = false
+  /** 바뀐 적이 없으면 원래 바이트를 그대로 준다 */
+  let touched = false
+  const bar = h('div', { class: 'text-bar' }), area = h('div', { class: 'text-area' })
+
+  const changed = () => { touched = true; if (!dirty) { dirty = true; host.notifyDirty(true) } shell.refreshHistory() }
+  const cur = () => grid ?? code
+  function text(): string { if (!touched) return src.text; grid?.flush(); return grid ? writeCsv(grid.csv) : code!.text(eol) }
+
+  function show(asGrid: boolean) {
+    const s = cur() ? text() : src.text
+    grid?.destroy(); code?.destroy(); grid = null; code = null
+    if (asGrid) grid = createGrid(parseCsv(s), changed)
+    else code = createCode(s, { md: ext === 'md', mono: ext === 'csv', dark: document.documentElement.classList.contains('dark'), onChange: changed })
+    area.replaceChildren(cur()!.el)
+    shell.setHistory({ get canUndo() { return !!cur()?.canUndo() }, get canRedo() { return !!cur()?.canRedo() }, undo: () => cur()?.undo(), redo: () => cur()?.redo() })
+    renderBar()
+    if (host.params.device !== 'phone') cur()!.focus()
+  }
+  function renderBar() {
+    const isCsv = ext === 'csv', find = h('button', { class: 'icon-text', onclick: () => code?.find() }, icon('search', 16), t('cmFind'))
+    bar.replaceChildren(
+      ...(isCsv ? [h('div', { class: 'text-mode-pick' }, segment<string>([['grid', t('csvTable')], ['text', t('csvText')]], grid ? 'grid' : 'text', (v) => show(v === 'grid')))] : []),
+      ...(grid ? (['rowAdd', 'rowDel', 'colAdd', 'colDel'] as const).map((a) => actionButton(t(a), () => grid?.act(a))) : [find]),
+    )
+  }
+  function onKey(e: KeyboardEvent) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+    const key = e.key.toLowerCase()
+    if (key === 's') { e.preventDefault(); if (!e.repeat) void host.bridge?.request('saveRequest', { via: 'key' }, 5000) }
+    else if (grid && (key === 'z' || key === 'y')) { e.preventDefault(); if (key === 'y' || e.shiftKey) grid.redo(); else grid.undo() }
+  }
+  window.addEventListener('keydown', onKey, true)
+
+  const tool: Tool = {
+    async open(n, bytes) {
+      name = n; orig = new Uint8Array(bytes as ArrayBuffer)
+      ext = /\.([^.]+)$/.exec(n)?.[1].toLowerCase() ?? 'txt'
+      src = decodeText(orig)
+      if (src.enc === 'latin1' && orig.includes(0)) throw new BridgeError('UNSUPPORTED', t('unsupportedFormat'))
+      eol = eolOf(src.text); touched = false; dirty = false
+      grid?.destroy(); code?.destroy(); grid = null; code = null
+      shell.el.classList.add('text-shell')
+      shell.setItems([], () => {}); shell.zoomEnabled(false); shell.setZoomTarget(null, 0, 0)
+      shell.setFile(name, fmtBytes(orig.byteLength))
+      shell.stage.replaceChildren(h('div', { class: 'text-wrap' }, bar, area))
+      show(ext === 'csv')
+    },
+    async export(format?: string): Promise<ExportResult> {
+      if (format && format !== ext) throw new BridgeError('UNSUPPORTED', `${format} export is not supported for text`)
+      if (!orig) throw new BridgeError('NOT_OPENED', 'no text opened')
+      const meta = { ext, mime: MIME[ext] ?? 'text/plain', name }
+      const s = text()
+      if (!touched || s === src.text) return { bytes: orig.slice().buffer, ...meta }
+      const out = encodeText(s, src.enc, src.bom)
+      if (out.changed) host.toast(t('textUtf8'))
+      return { bytes: out.bytes.buffer, ...meta }
+    },
+    isDirty: () => dirty,
+    markSaved() { dirty = false },
+    dispose() { window.removeEventListener('keydown', onKey, true); grid?.destroy(); code?.destroy() },
+  }
+  return tool
+}
+export default factory

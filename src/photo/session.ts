@@ -2,9 +2,10 @@ import { BridgeError, type ExportResult } from '../lib/bridge'
 import { t } from '../lib/i18n'
 import { EXT, MIME, sniffImage, type ImgKind } from '../lib/sniff'
 import type { Encoded } from './encode'
-import { DEFAULT_OUTPUT, isDefaultOutput, type OutputSettings } from './settings'
+import { DEFAULT_OUTPUT, defaultFormat, isDefaultOutput, type OutputSettings } from './settings'
 
 const MAX_UNDO = 4
+const KEEPS_ALPHA: string[] = ['png', 'webp', 'avif', 'gif', 'ico', 'tiff']
 
 /** 열린 사진 한 장의 편집 상태. 픽셀 편집은 canvas 에 누적하고 ImageData 스냅샷으로 되돌린다. */
 export class PhotoSession {
@@ -15,8 +16,12 @@ export class PhotoSession {
   readonly originalSize: number
   canvas: HTMLCanvasElement
   pixelsEdited = false
-  private history: ImageData[] = []
-  private redoStack: ImageData[] = []
+  private history: { img: ImageData; cut: boolean }[] = []
+  private redoStack: { img: ImageData; cut: boolean }[] = []
+  /** 배경이나 물건을 지워 투명한 곳이 생겼다. 자동 형식이면 투명을 담을 수 있는 PNG 로 내보낸다 */
+  cut = false
+  /** 되돌리기 한도를 넘어 버린 편집이 있다: 끝까지 되돌려도 원본이 아니다 */
+  private dropped = false
   private listeners = new Set<() => void>()
 
   private constructor(name: string, bytes: Uint8Array, kind: ImgKind, canvas: HTMLCanvasElement) {
@@ -44,6 +49,8 @@ export class PhotoSession {
   get width() { return this.canvas.width }
   get height() { return this.canvas.height }
   get ctx() { return this.canvas.getContext('2d', { willReadFrequently: true })! }
+  /** 자동 출력 형식을 정할 때 기준이 되는 형식 */
+  get outKind(): ImgKind { return this.cut && !KEEPS_ALPHA.includes(defaultFormat(this.kind)) ? 'png' : this.kind }
   get canUndo() { return this.history.length > 0 }
   get canRedo() { return this.redoStack.length > 0 }
   pdfDirty = false
@@ -61,7 +68,7 @@ export class PhotoSession {
     const key = JSON.stringify([this.version, this.output])
     if (this.cache?.key === key) return this.cache.enc
     const { encodeCanvas } = await import('./encode')
-    const enc = await encodeCanvas(this.canvas, this.kind, this.output, this.pixelsEdited ? {} : { capBytes: this.originalSize })
+    const enc = await encodeCanvas(this.canvas, this.outKind, this.output, this.pixelsEdited ? {} : { capBytes: this.originalSize })
     this.cache = { key, enc }
     return enc
   }
@@ -69,10 +76,12 @@ export class PhotoSession {
   onChange(fn: () => void) { this.listeners.add(fn); return () => this.listeners.delete(fn) }
   changed() { this.listeners.forEach((f) => f()) }
 
+  private grab() { return { img: this.ctx.getImageData(0, 0, this.width, this.height), cut: this.cut } }
+
   /** 픽셀을 바꾸기 직전에 부른다 */
   snapshot() {
-    this.history.push(this.ctx.getImageData(0, 0, this.width, this.height))
-    if (this.history.length > MAX_UNDO) this.history.shift()
+    this.history.push(this.grab())
+    if (this.history.length > MAX_UNDO) { this.history.shift(); this.dropped = true }
   }
 
   /** 편집 하나를 적용: 스냅샷 → fn 이 canvas 를 바꿈 */
@@ -86,26 +95,27 @@ export class PhotoSession {
   }
 
   undo(): boolean {
-    const img = this.history.pop()
-    if (!img) return false
-    this.redoStack.push(this.ctx.getImageData(0, 0, this.width, this.height))
-    this.restore(img)
-    if (this.history.length === 0) this.pixelsEdited = false
+    const s = this.history.pop()
+    if (!s) return false
+    this.redoStack.push(this.grab())
+    this.restore(s)
+    if (this.history.length === 0 && !this.dropped) this.pixelsEdited = false
     this.changed()
     return true
   }
 
   redo(): boolean {
-    const img = this.redoStack.pop()
-    if (!img) return false
-    this.history.push(this.ctx.getImageData(0, 0, this.width, this.height))
-    this.restore(img)
+    const s = this.redoStack.pop()
+    if (!s) return false
+    this.history.push(this.grab())
+    this.restore(s)
     this.pixelsEdited = true
     this.changed()
     return true
   }
 
-  private restore(img: ImageData) {
+  private restore({ img, cut }: { img: ImageData; cut: boolean }) {
+    this.cut = cut
     if (img.width !== this.canvas.width || img.height !== this.canvas.height) {
       this.canvas.width = img.width
       this.canvas.height = img.height
