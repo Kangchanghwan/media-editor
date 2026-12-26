@@ -5,6 +5,8 @@ export type ToolName = 'photo' | 'video' | 'sign'
 
 export interface ExportResult {
   bytes: ArrayBuffer
+  /** 부모가 export({ blob: true }) 로 부르면 bytes 대신 이것을 준다. 큰 영상은 메모리에 펼치지 않는다 */
+  blob?: Blob
   ext: string
   mime: string
   name?: string
@@ -19,8 +21,8 @@ export class BridgeError extends Error {
 }
 
 export interface Handlers {
-  open(args: { name: string; bytes: ArrayBuffer }): Promise<void> | void
-  export(args: { format?: string }): Promise<ExportResult> | ExportResult
+  open(args: { name: string; bytes: ArrayBuffer | Blob }): Promise<void> | void
+  export(args: { format?: string; blob?: boolean }): Promise<ExportResult> | ExportResult
   markSaved(): Promise<void> | void
   state(): { dirty: boolean; tool: ToolName }
   setTheme(args: { theme: Theme }): Promise<void> | void
@@ -82,13 +84,15 @@ export function createBridge(opts: BridgeOptions): Bridge {
   async function run(method: string, args: any): Promise<{ result: unknown; transfer: Transferable[] }> {
     switch (method) {
       case 'open': {
-        if (!args || !(args.bytes instanceof ArrayBuffer)) throw new BridgeError('BAD_ARGS', 'bytes (ArrayBuffer) required')
-        await handlers.open({ name: String(args.name ?? ''), bytes: args.bytes })
+        // blob 은 파일을 가리키기만 하므로 수 GB 여도 복사되지 않는다
+        const bytes = args?.blob instanceof Blob ? args.blob : args?.bytes
+        if (!(bytes instanceof ArrayBuffer) && !(bytes instanceof Blob)) throw new BridgeError('BAD_ARGS', 'bytes (ArrayBuffer) or blob (Blob) required')
+        await handlers.open({ name: String(args.name ?? ''), bytes })
         return { result: { ok: true }, transfer: [] }
       }
       case 'export': {
-        const r = await handlers.export({ format: args?.format })
-        return { result: r, transfer: [r.bytes] }
+        const r = await handlers.export({ format: args?.format, blob: args?.blob === true })
+        return { result: r, transfer: r.blob ? [] : [r.bytes] }
       }
       case 'markSaved':
         await handlers.markSaved()
@@ -149,7 +153,7 @@ export function createBridge(opts: BridgeOptions): Bridge {
   return {
     emit: (event, data) => emit(event, data),
     request,
-    ready: (chrome) => emit('ready', { version: 1, tool, ...(chrome ? { chrome } : {}) }),
+    ready: (chrome) => emit('ready', { version: 1, tool, features: ['blob'], ...(chrome ? { chrome } : {}) }),
     dirty: (dirty) => emit('dirty', { dirty }),
     progress: (pct, label) => emit('progress', { pct, label }),
     error: (code, message) => emit('error', { code, message }),

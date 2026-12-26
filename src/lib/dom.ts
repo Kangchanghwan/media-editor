@@ -21,11 +21,11 @@ export function fmtBytes(n: number): string {
   return n + ' B'
 }
 
-export function download(bytes: ArrayBuffer, name: string, mime: string) {
+export function download(bytes: ArrayBuffer | Blob, name: string, mime: string) {
   const url = URL.createObjectURL(new Blob([bytes], { type: mime }))
   const a = h('a', { href: url, download: name })
   document.body.append(a)
   a.click()
   a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 10000)
+  setTimeout(() => URL.revokeObjectURL(url), 60000)
 }

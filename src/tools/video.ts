@@ -1,5 +1,6 @@
 import { BridgeError, type ExportResult } from '../lib/bridge'
 import { h, fmtBytes, download } from '../lib/dom'
+import { BlobSink } from '../lib/blobSink'
 import { t } from '../lib/i18n'
 import { clampTrim, computeVideoBitrate, dragHandle, estimateBytes, fitSize, fmtTime, needsBitrateCap, nextPoint, stepFrame, timeToFrac, videoKeyAction } from '../lib/videoMath'
 import { frameFileName, grabFrame, readFrameTimes, stepFrameTimes, type GrabbedFrame } from '../lib/frame'
@@ -9,6 +10,9 @@ import { targetBytes } from '../lib/fit'
 import type { Tool, ToolFactory } from './types'
 
 type Fmt = 'mp4' | 'webm'
+/** 결과가 이보다 클 것 같으면 메모리에 모으지 않고 조각으로 쓴다 */
+const BIG_OUTPUT = 200 * 1024 * 1024
+const MIME: Record<Fmt, string> = { mp4: 'video/mp4', webm: 'video/webm' }
 
 const factory: ToolFactory = (host) => {
   const { root, params, shell } = host
@@ -34,7 +38,7 @@ const factory: ToolFactory = (host) => {
   let targetMB: number | null = null // null = 원본
   let customOn = false
   let maxShort: number | null = null
-  let result: { bytes: ArrayBuffer; fmt: Fmt } | null = null
+  let result: { blob: Blob; fmt: Fmt } | null = null
   let dirty = false
   let running: { cancel(): Promise<void> } | null = null
   let cancelled = false
@@ -277,7 +281,7 @@ const factory: ToolFactory = (host) => {
   function renderSummary() {
     if (!file) return
     const len = fmtTime(end - start)
-    if (result) shell.setSummary(t('vSummaryExact', { len, size: fmtBytes(result.bytes.byteLength) }), null)
+    if (result) shell.setSummary(t('vSummaryExact', { len, size: fmtBytes(result.blob.size) }), null)
     else shell.setSummary(t('vSummary', { len, size: fmtBytes(estimateBytes(file.size, duration, end - start, targetMB != null ? targetBytes(targetMB) : null)) }), null)
   }
 
@@ -287,18 +291,29 @@ const factory: ToolFactory = (host) => {
     cancelled = false
     const mb = await import('mediabunny')
     const input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS })
-    const output = new mb.Output({ format: fmt === 'mp4' ? new mb.Mp4OutputFormat() : new mb.WebMOutputFormat(), target: new mb.BufferTarget() })
+    let sink: BlobSink | null = null
     try {
       const trimmed = end - start
       const trimOpt = start > 0 || end < duration ? { start, end } : undefined
       const sz = fitSize(vw, vh, maxShort)
-      const resize = maxShort && Math.min(vw, vh) > maxShort ? { width: sz.width, height: sz.height } : {}
+      const resize = maxShort && Math.min(vw, vh) > maxShort ? { width: sz.width, height: sz.height, fit: 'contain' as const } : {}
       const tb = targetMB != null ? targetBytes(targetMB) : null
       const bitrate = tb != null && needsBitrateCap(file.size, duration, trimmed, tb) ? computeVideoBitrate({ targetBytes: tb, durationSec: trimmed, hasAudio }) : undefined
+      const big = estimateBytes(file.size, duration, trimmed, tb) > BIG_OUTPUT
+      if (big) sink = new BlobSink()
+      // 큰 mp4 는 앞에 목차 자리를 비워 두고 나중에 채운다(reserve): 메모리를 쓰지 않으면서 받는 쪽에서 바로 재생된다
+      const output = new mb.Output({
+        format: fmt === 'mp4' ? new mb.Mp4OutputFormat(big ? { fastStart: 'reserve' } : {}) : new mb.WebMOutputFormat(),
+        target: sink ? new mb.StreamTarget(sink.writable(), { chunked: true, chunkSize: 16 * 1024 * 1024 }) : new mb.BufferTarget(),
+      })
       const conversion = await mb.Conversion.init({
         input, output,
         ...(trimOpt ? { trim: trimOpt } : {}),
-        video: { ...resize, ...(bitrate ? { bitrate } : { quality: mb.QUALITY_HIGH }) },
+        // 장면 중간에서 자르면 그대로 옮긴 파일에 잘라낸 앞부분(최대 몇 초)이 숨은 채 남는다. 가리려고 자른 장면일 수 있어 그때는 다시 압축한다.
+        // 여유 0.025초는 소리 한 조각(약 0.023초) 때문이다
+        copy: { boundaryTolerance: 0.025 },
+        // 화질·크기를 바꾸지 않으면 quality 를 주지 않는다: 다시 압축하지 않고 그대로 옮겨 빠르고 화질이 같다
+        video: { ...resize, ...(bitrate ? { bitrate } : resize.width ? { quality: mb.QUALITY_HIGH } : {}) },
         audio: { ...(tb != null && hasAudio ? { bitrate: 128_000 } : {}) },
         showWarnings: false,
       })
@@ -313,9 +328,12 @@ const factory: ToolFactory = (host) => {
         host.progress(pct, t('working'))
       }
       await conversion.execute()
-      const buf = (output.target as any).buffer as ArrayBuffer | null
-      if (!buf) throw new BridgeError('ENCODE_FAILED', 'no output')
-      result = { bytes: buf, fmt }
+      const buf = sink ? null : (output.target as any).buffer as ArrayBuffer | null
+      const blob = sink ? sink.toBlob(MIME[fmt]) : buf && new Blob([buf], { type: MIME[fmt] })
+      if (!blob?.size) throw new BridgeError('ENCODE_FAILED', 'no output')
+      // 디스크가 모자라면 Blob 은 만들 때가 아니라 읽을 때 실패한다. 저장했다고 알리기 전에 끝을 읽어 본다
+      if (sink) await blob.slice(-1).arrayBuffer().catch(() => { throw new BridgeError('NO_SPACE', 'blob storage full') })
+      result = { blob, fmt }
       status = t('vDone')
       host.toast(t('vDone'))
     } catch (e: any) {
@@ -324,6 +342,7 @@ const factory: ToolFactory = (host) => {
       throw e instanceof BridgeError ? e : new BridgeError('CONVERT_FAILED', String(e?.message || e))
     } finally {
       running = null
+      sink?.clear()
       shell.busy(false)
       host.progress(null, '')
       input.dispose()
@@ -344,7 +363,7 @@ const factory: ToolFactory = (host) => {
       const ok = await host.bridge.request('saveRequest', { via }, 5000) // 부모는 방에 올리지 않은 영상이면 단축키 저장을 내려받기로 처리한다
       if (!ok) host.toast(t('vSaveFail'))
     } else {
-      download(r.bytes.slice(0), `${base}.${r.fmt}`, r.fmt === 'mp4' ? 'video/mp4' : 'video/webm')
+      download(r.blob, `${base}.${r.fmt}`, MIME[r.fmt])
       dirty = false; host.notifyDirty(false)
     }
   }
@@ -380,9 +399,10 @@ const factory: ToolFactory = (host) => {
   window.addEventListener('keydown', onKey)
 
   const tool: Tool = {
+    takesBlob: true,
     async open(n, bytes) {
       name = n
-      file = new Blob([bytes])
+      file = bytes instanceof Blob ? bytes.slice(0, bytes.size, '') : new Blob([bytes])
       if (url) URL.revokeObjectURL(url)
       url = URL.createObjectURL(file)
       video.src = url
@@ -418,13 +438,14 @@ const factory: ToolFactory = (host) => {
       paintTimeline(); renderTimes(); renderPanel(); paintPlay()
       void makeFilm()
     },
-    async export(format?: string): Promise<ExportResult> {
+    async export(format?: string, asBlob = false): Promise<ExportResult> {
       if (format === 'pdf') throw new BridgeError('UNSUPPORTED', 'pdf export is not supported for video')
       if (!file) throw new BridgeError('NOT_OPENED', 'no video opened')
       if (!result) await convert()
       const r = result!
       const base = name.replace(/\.[^.]+$/, '') || 'video'
-      return { bytes: r.bytes.slice(0), ext: r.fmt, mime: r.fmt === 'mp4' ? 'video/mp4' : 'video/webm', name: `${base}.${r.fmt}` }
+      const meta = { ext: r.fmt, mime: MIME[r.fmt], name: `${base}.${r.fmt}` }
+      return asBlob ? { bytes: new ArrayBuffer(0), blob: r.blob, ...meta } : { bytes: await r.blob.arrayBuffer(), ...meta }
     },
     isDirty: () => dirty,
     markSaved() { dirty = false },
