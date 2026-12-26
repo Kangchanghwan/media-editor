@@ -21,6 +21,7 @@ describe('md 서식 보기', () => {
   it('표: 빈 칸과 정렬', () => {
     const rows = [...el('|a|b|c|\n|:-|:-:|-:|\n|1||3|\n|x \\| y|2|').querySelectorAll('tr')].map((r) => [...r.children].map((c) => c.textContent))
     expect(rows).toEqual([['a', 'b', 'c'], ['1', '', '3'], ['x | y', '2']])
+    expect(html('|a|\n|-|\n|`x\\|y`|')).toContain('<code>x|y</code>')
     expect(html('a|b\n-|-:\n1|2')).toContain('text-align: right')
   })
   it('주소 없는 대괄호와 범위 표기는 글자로 남는다', () => {
@@ -28,6 +29,21 @@ describe('md 서식 보기', () => {
     expect(html('10:00~11:00, 3~5일')).toBe('<p>10:00~11:00, 3~5일</p>')
     expect(html('[문서][d]\n\n[d]: https://a.b/c')).toContain('href="https://a.b/c"')
   })
+  it('링크로 쓰지 않은 "[이름]: 값" 줄은 사라지지 않는다', () => {
+    expect(el('[비고]: 없음').textContent).toBe('[비고]: 없음')
+    expect(el('- [메모]: 완료\n\n다음').textContent).toBe('[메모]: 완료다음')
+    expect(el('[링크]: 단어 "제목 텍스트"').textContent).toBe('[링크]: 단어 "제목 텍스트"')
+    expect(el('본문[^1]\n\n[^1]: 각주').textContent).toBe('본문[^1][^1]: 각주')
+    expect(html('[참고]: https://a.b/')).toContain('[참고]: <a href="https://a.b/"')
+    expect(el('[글][d] [d][] [d]\n\n[d]: https://a.b').textContent).toBe('글 d d')
+    expect(el('<?php echo 1 ?> 안녕').textContent).toContain('안녕')
+  })
+  it('항목이 아주 많아도 넘치지 않는다', () => {
+    expect(el('- a\n'.repeat(150000)).querySelector('ul')!.childNodes.length).toBe(150000)
+    expect(el('**가** *나* `다`\n'.repeat(12000)).querySelectorAll('strong')).toHaveLength(12000)
+    const long = '가나다 '.repeat(50000)
+    expect(el(long).textContent!.trim() === long.trim()).toBe(true)
+  }, 60000)
   it('위험한 내용은 실행되는 요소로 만들지 않는다', () => {
     const d = el('<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n글 <b onclick=x>굵</b>\n\n[a](javascript:alert(1)) [b](data:text/html,x) [c](JaVaScRiPt:x) [d](java&#115;cript:x) <javascript:alert(1)>\n\n![p](https://evil.example/x.png) ![q](javascript:x)')
     expect(d.querySelectorAll('script, img, iframe, b, svg, [onclick], [onerror]')).toHaveLength(0)

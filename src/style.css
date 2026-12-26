@@ -346,6 +346,7 @@ html.dark .box.word.on { background:color-mix(in srgb, var(--el-color-primary) 4
 /* md 서식 보기 */
 .md-view { position:absolute; inset:0; overflow-y:auto; overflow-x:hidden; outline:none; background:var(--bg); color:var(--fg); }
 .md-doc { max-width:800px; margin:0 auto; padding:20px 20px 20vh; font-size:16px; line-height:1.7; overflow-wrap:anywhere; word-break:keep-all; }
+.md-piece { display:block; content-visibility:auto; contain-intrinsic-size:auto 6000px; }
 .md-doc > * { content-visibility:auto; contain-intrinsic-size:auto 60px; }
 .md-doc :is(p, ul, ol, blockquote, pre), .md-scroll { margin:0 0 14px; } .md-doc li > :is(p, ul, ol) { margin-bottom:4px; } .md-doc blockquote > :last-child { margin-bottom:0; }
 .md-doc :is(h1, h2, h3, h4, h5, h6) { margin:28px 0 10px; line-height:1.35; font-weight:700; } .md-doc > :first-child { margin-top:0; }
