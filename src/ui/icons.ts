@@ -1,12 +1,18 @@
 /** 1.75px 선 아이콘 (인라인 SVG, 외부 리소스 없음) */
 const P: Record<string, string> = {
   resize: '<path d="M4 14v6h6M20 10V4h-6M4 20l7-7M20 4l-7 7"/>',
+  crop: '<path d="M7 2v15h15M2 7h15v15"/>',
+  arrow: '<path d="M5 19L18.5 5.5M9.5 5H19v9.5"/>',
+  object: '<circle cx="12" cy="10" r="3.2"/><path d="M6.5 19c.6-3 2.8-4.6 5.5-4.6s4.900 1.600 5.500 4.600"/><path d="M3 7V4a1 1 0 0 1 1-1h3M17 3h3a1 1 0 0 1 1 1v3M3 17v3a1 1 0 0 0 1 1h3M17 21h3a1 1 0 0 0 1-1v-3"/>',
+  rotateL: '<path d="M4 4v5h5"/><path d="M4.600 9A8 8 0 1 1 4 13"/>',
+  rotateR: '<path d="M20 4v5h-5"/><path d="M19.400 9A8 8 0 1 0 20 13"/>',
   pin: '<path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   face: '<circle cx="12" cy="12" r="9"/><path d="M9 10v.01M15 10v.01M8.5 15c1.8 1.8 5.2 1.8 7 0"/>',
   text: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8.5 9V8h7v1M12 8v8M10.5 16h3"/>',
   doc: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
   sign: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4M12 20h8"/>',
   video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.500 4.500"/>',
   undo: '<path d="M3 8h11a6 6 0 0 1 0 12H8M7 4L3 8l4 4"/>',
   redo: '<path d="M21 8H10a6 6 0 0 0 0 12h6M17 4l4 4-4 4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',

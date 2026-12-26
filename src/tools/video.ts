@@ -10,9 +10,11 @@ import { targetBytes } from '../lib/fit'
 import type { Tool, ToolFactory } from './types'
 
 type Fmt = 'mp4' | 'webm'
+type Out = Fmt | 'm4a'
+type Sound = 'keep' | 'mute' | 'only'
 /** 결과가 이보다 클 것 같으면 메모리에 모으지 않고 조각으로 쓴다 */
 const BIG_OUTPUT = 200 * 1024 * 1024
-const MIME: Record<Fmt, string> = { mp4: 'video/mp4', webm: 'video/webm' }
+const MIME: Record<Out, string> = { mp4: 'video/mp4', webm: 'video/webm', m4a: 'audio/mp4' }
 
 const factory: ToolFactory = (host) => {
   const { root, params, shell } = host
@@ -34,11 +36,13 @@ const factory: ToolFactory = (host) => {
   let vw = 0, vh = 0
   let hasAudio = false
   let fmt: Fmt = 'mp4'
+  let sound: Sound = 'keep'
+  let audioBytes = 0 // 소리만 뽑을 때 예상 크기 (초당 바이트)
   let start = 0, end = 0
   let targetMB: number | null = null // null = 원본
   let customOn = false
   let maxShort: number | null = null
-  let result: { blob: Blob; fmt: Fmt } | null = null
+  let result: { blob: Blob; fmt: Out } | null = null
   let dirty = false
   let running: { cancel(): Promise<void> } | null = null
   let cancelled = false
@@ -259,8 +263,14 @@ const factory: ToolFactory = (host) => {
     paintSaveFrame()
     const custom = numberInput(targetMB && customOn ? targetMB : null, (v) => { targetMB = v; markDirty(); renderSummary() }, { min: 1, step: 1, placeholder: 'MB' })
     const busyNow = !!running
+    const only = sound === 'only'
     shell.panel.replaceChildren(
-      section(t('vFormat'), segment<Fmt>([['mp4', 'MP4'], ['webm', 'WebM']], fmt, (f) => { fmt = f; markDirty(); renderPanel() })),
+      section(t('vSound'), hasAudio
+        ? segment<Sound>([['keep', t('vSoundKeep')], ['mute', t('vSoundMute')], ['only', t('vSoundOnly')]], sound, (v) => { if (running) return renderPanel(); sound = v; markDirty(); renderPanel() })
+        : h('div', { class: 'muted' }, t('vNoSound')),
+        only ? h('div', { class: 'muted' }, t('vSoundOnlyNote')) : null),
+      // 소리만 만들 때는 화면 형식·크기·화질을 고를 일이 없다
+      ...(only ? [] : [section(t('vFormat'), segment<Fmt>([['mp4', 'MP4'], ['webm', 'WebM']], fmt, (f) => { fmt = f; markDirty(); renderPanel() })),
       section(t('vTarget'),
         h('div', { class: 'chips' }, ...SIZES.map((s) => chip(s.label, s.mb === 'custom' ? customOn : !customOn && targetMB === s.mb, () => {
           if (s.mb === 'custom') { customOn = true; renderPanel(); return }
@@ -270,7 +280,7 @@ const factory: ToolFactory = (host) => {
       section(t('vQuality'), h('div', { class: 'chips' },
         chip(t('vQualityOrig'), maxShort == null, () => { maxShort = null; markDirty(); renderPanel() }, busyNow),
         chip('1080p', maxShort === 1080, () => { maxShort = 1080; markDirty(); renderPanel() }, busyNow),
-        chip('720p', maxShort === 720, () => { maxShort = 720; markDirty(); renderPanel() }, busyNow))),
+        chip('720p', maxShort === 720, () => { maxShort = 720; markDirty(); renderPanel() }, busyNow)))]),
       ...(status ? [h('div', { class: 'muted' }, status)] : []),
       h('div', { class: 'muted vkeys' }, t('vKeys')),
     )
@@ -282,7 +292,12 @@ const factory: ToolFactory = (host) => {
     if (!file) return
     const len = fmtTime(end - start)
     if (result) shell.setSummary(t('vSummaryExact', { len, size: fmtBytes(result.blob.size) }), null)
-    else shell.setSummary(t('vSummary', { len, size: fmtBytes(estimateBytes(file.size, duration, end - start, targetMB != null ? targetBytes(targetMB) : null)) }), null)
+    else shell.setSummary(t('vSummary', { len, size: fmtBytes(sound === 'only' ? audioBytes * (end - start) : estimateBytes(file.size, duration, end - start, targetMB != null ? targetBytes(targetMB) : null)) }), null)
+  }
+
+  /** AAC 로 만들 수 있으면 AAC(어디서나 재생), 없으면 원래 소리를 그대로 담는다 */
+  async function audioCodec(mb: typeof import('mediabunny'), bitrate?: number) {
+    return (await mb.canEncodeAudio('aac', { bitrate: bitrate ?? 128_000 }).catch(() => false)) ? { codec: 'aac' as const } : {}
   }
 
   async function convert(): Promise<void> {
@@ -298,12 +313,13 @@ const factory: ToolFactory = (host) => {
       const sz = fitSize(vw, vh, maxShort)
       const resize = maxShort && Math.min(vw, vh) > maxShort ? { width: sz.width, height: sz.height, fit: 'contain' as const } : {}
       const tb = targetMB != null ? targetBytes(targetMB) : null
-      const bitrate = tb != null && needsBitrateCap(file.size, duration, trimmed, tb) ? computeVideoBitrate({ targetBytes: tb, durationSec: trimmed, hasAudio }) : undefined
-      const big = estimateBytes(file.size, duration, trimmed, tb) > BIG_OUTPUT
+      const bitrate = tb != null && needsBitrateCap(file.size, duration, trimmed, tb) ? computeVideoBitrate({ targetBytes: tb, durationSec: trimmed, hasAudio: hasAudio && sound !== 'mute' }) : undefined
+      const only = sound === 'only'
+      const big = !only && estimateBytes(file.size, duration, trimmed, tb) > BIG_OUTPUT
       if (big) sink = new BlobSink()
       // 큰 mp4 는 앞에 목차 자리를 비워 두고 나중에 채운다(reserve): 메모리를 쓰지 않으면서 받는 쪽에서 바로 재생된다
       const output = new mb.Output({
-        format: fmt === 'mp4' ? new mb.Mp4OutputFormat(big ? { fastStart: 'reserve' } : {}) : new mb.WebMOutputFormat(),
+        format: only || fmt === 'mp4' ? new mb.Mp4OutputFormat(big ? { fastStart: 'reserve' } : {}) : new mb.WebMOutputFormat(),
         target: sink ? new mb.StreamTarget(sink.writable(), { chunked: true, chunkSize: 16 * 1024 * 1024 }) : new mb.BufferTarget(),
       })
       const conversion = await mb.Conversion.init({
@@ -313,11 +329,11 @@ const factory: ToolFactory = (host) => {
         // 여유 0.025초는 소리 한 조각(약 0.023초) 때문이다
         copy: { boundaryTolerance: 0.025 },
         // 화질·크기를 바꾸지 않으면 quality 를 주지 않는다: 다시 압축하지 않고 그대로 옮겨 빠르고 화질이 같다
-        video: { ...resize, ...(bitrate ? { bitrate } : resize.width ? { quality: mb.QUALITY_HIGH } : {}) },
-        audio: { ...(tb != null && hasAudio ? { bitrate: 128_000 } : {}) },
+        video: only ? { discard: true } : { ...resize, ...(bitrate ? { bitrate } : resize.width ? { quality: mb.QUALITY_HIGH } : {}) },
+        audio: sound === 'mute' ? { discard: true } : only ? await audioCodec(mb) : { ...(tb != null && hasAudio ? { bitrate: 128_000 } : {}) },
         showWarnings: false,
       })
-      if (!conversion.isValid || !conversion.utilizedTracks.some((tr: any) => tr.isVideoTrack?.() ?? true)) throw new BridgeError('UNSUPPORTED_CODEC', t('vCodecUnsupported'))
+      if (!conversion.isValid || !conversion.utilizedTracks.some((tr: any) => (only ? tr.isAudioTrack() : tr.isVideoTrack()))) throw new BridgeError('UNSUPPORTED_CODEC', t('vCodecUnsupported'))
       running = conversion
       status = ''
       renderPanel()
@@ -329,11 +345,12 @@ const factory: ToolFactory = (host) => {
       }
       await conversion.execute()
       const buf = sink ? null : (output.target as any).buffer as ArrayBuffer | null
-      const blob = sink ? sink.toBlob(MIME[fmt]) : buf && new Blob([buf], { type: MIME[fmt] })
+      const out: Out = only ? 'm4a' : fmt
+      const blob = sink ? sink.toBlob(MIME[out]) : buf && new Blob([buf], { type: MIME[out] })
       if (!blob?.size) throw new BridgeError('ENCODE_FAILED', 'no output')
       // 디스크가 모자라면 Blob 은 만들 때가 아니라 읽을 때 실패한다. 저장했다고 알리기 전에 끝을 읽어 본다
       if (sink) await blob.slice(-1).arrayBuffer().catch(() => { throw new BridgeError('NO_SPACE', 'blob storage full') })
-      result = { blob, fmt }
+      result = { blob, fmt: out }
       status = t('vDone')
       host.toast(t('vDone'))
     } catch (e: any) {
@@ -414,13 +431,15 @@ const factory: ToolFactory = (host) => {
         vw = await vt.getDisplayWidth()
         vh = await vt.getDisplayHeight()
         duration = await input.computeDuration()
-        hasAudio = !!(await input.getPrimaryAudioTrack())
+        const at = await input.getPrimaryAudioTrack()
+        hasAudio = !!at
+        try { audioBytes = at ? (await at.computePacketStats(200)).averageBitrate / 8 : 0 } catch { audioBytes = 16_000 }
         try { const st = await vt.computePacketStats(90); if (st.averagePacketRate > 1 && st.averagePacketRate < 241) fps = st.averagePacketRate } catch { fps = 30 }
       } catch (e: any) {
         throw e instanceof BridgeError ? e : new BridgeError('DECODE_FAILED', t('decodeFailed'))
       } finally { input.dispose() }
       start = 0; end = +duration.toFixed(2)
-      fmt = 'mp4'
+      fmt = 'mp4'; sound = 'keep'
       result = null; dirty = false
       undoStack.length = 0; redoStack.length = 0
       frameTimes = []; hideCard()

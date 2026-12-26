@@ -1,7 +1,7 @@
 /** cbEdit v1 규약의 iframe 쪽. 부모 창과 postMessage 로 대화한다. */
 
 export type Theme = 'dark' | 'light'
-export type ToolName = 'photo' | 'video' | 'sign'
+export type ToolName = 'photo' | 'video' | 'sign' | 'text'
 
 export interface ExportResult {
   bytes: ArrayBuffer

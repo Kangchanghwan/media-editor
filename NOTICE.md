@@ -13,7 +13,7 @@ media-editor 는 MIT 라이선스(LICENSE)입니다. 아래는 함께 배포되�
 | @jsquash/resize | 2.1.1 | 크기 조절 | Apache-2.0 |
 | @mediapipe/tasks-vision | 1.2.3 | 얼굴 감지 | Apache-2.0 |
 | @paddleocr/paddleocr-js | 0.4.2 | 글자 인식 | Apache-2.0 |
-| onnxruntime-web | 1.31.1 | OCR 추론(wasm) | MIT |
+| onnxruntime-web | 1.31.1 | OCR 추론(wasm), 배경 지우기 추론(WebGPU) | MIT |
 | @techstark/opencv-js (OpenCV 4.10) | 4.10.0-release.1 | OCR 전처리, 문서 펴기 | Apache-2.0 |
 | jscanify | 1.4.3 | 문서 펴기(원근 변환) | MIT |
 | pdf-lib | 1.17.1 | PDF 만들기 | MIT |
@@ -25,6 +25,7 @@ media-editor 는 MIT 라이선스(LICENSE)입니다. 아래는 함께 배포되�
 | gifenc | 1.0.3 | GIF 저장(색 줄이기) | MIT |
 | heic-to (libheif 포함) | 1.6.7 | HEIC/HEIF 열기(필요할 때만 불러옴, 수정 없이 사용) | LGPL-3.0 |
 | utif2 | 4.1.0 | TIFF 열기(필요할 때만 불러옴) | MIT |
+| @codemirror/{state,view,commands,search,language,lang-markdown}, @lezer/highlight | 6.44.5 외 | txt·md·csv 글 편집 | MIT |
 | vite, vitest, typescript | - | 빌드·테스트 도구(배포물에 미포함) | MIT / MIT / Apache-2.0 |
 
 ## 모델 (이 사이트에 같이 호스팅, `public/models/`)
@@ -36,7 +37,10 @@ media-editor 는 MIT 라이선스(LICENSE)입니다. 아래는 함께 배포되�
 | PP-OCRv5_mobile_det (ONNX) | `models/ocr/PP-OCRv5_mobile_det.tar` | PaddlePaddle/PP-OCRv5_mobile_det (Hugging Face), paddle-model-ecology | Apache-2.0 |
 | korean_PP-OCRv5_mobile_rec (ONNX) | `models/ocr/korean_PP-OCRv5_mobile_rec.tar` | PaddlePaddle/korean_PP-OCRv5_mobile_rec (Hugging Face) | Apache-2.0 |
 | en_PP-OCRv5_mobile_rec (ONNX) | `models/ocr/en_PP-OCRv5_mobile_rec.tar` | PaddlePaddle/en_PP-OCRv5_mobile_rec | Apache-2.0 |
+| SAM 2.1 Hiera Tiny (ONNX q4f16) | `models/sam/*` | onnx-community/sam2.1-hiera-tiny-ONNX (원본 facebook/sam2.1-hiera-tiny) | Apache-2.0 |
 
 OCR 모델 tar 는 원본 배포본에서 `inference.onnx`, `inference.yml` 두 파일만 남겨 다시 묶은 것입니다(내용 변경 없음).
 
 OpenCV.js 는 별도 파일이 아니라 빌드 결과의 `assets/opencv-*.js` 청크로 호스팅됩니다. ONNX Runtime wasm 은 `assets/ort-wasm-simd-threaded-*.wasm` 으로 호스팅됩니다(스레드 1개, COOP/COEP 미사용).
+
+SAM 인코더 가중치는 Cloudflare Pages 의 파일당 25MiB 제한 때문에 두 조각(`.0`, `.1`)으로 나눴습니다(이어 붙이면 원본과 같음). 배경 지우기용 ONNX Runtime wasm 은 빌드할 때 gzip 으로 줄여 `models/sam/ort-asyncify-*.bin` 으로 싣습니다.

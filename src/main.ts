@@ -43,6 +43,7 @@ const loaders: Record<ToolName, () => Promise<{ default: ToolFactory }>> = {
   photo: () => import('./tools/photo-entry'),
   video: () => import('./tools/video'),
   sign: () => import('./tools/sign'),
+  text: () => import('./tools/text'),
 }
 
 const host: ToolHost = {
@@ -92,7 +93,7 @@ function startEmbed() {
         const tl = await loadTool(toolWanted)
         return tl.export(format, blob)
       },
-      async markSaved() { tool?.markSaved(); host.notifyDirty(false) },
+      async markSaved() { tool?.markSaved(); host.notifyDirty(false); if (tool?.isDirty()) setTimeout(() => host.notifyDirty(true)) }, // 저장하는 동안 더 고친 것이 있으면 답을 보낸 뒤 다시 알린다
       state: () => ({ dirty: lastDirty, tool: toolWanted }),
       async setTheme({ theme }) { applyTheme(theme) },
     },
@@ -106,7 +107,7 @@ function startEmbed() {
 }
 
 function startStandalone() {
-  const input = h('input', { type: 'file', accept: 'image/*,video/*,.heic,.heif,.tif,.tiff,.avif,.svg,.ico', hidden: true }) as HTMLInputElement
+  const input = h('input', { type: 'file', accept: 'image/*,video/*,.txt,.md,.csv,.heic,.heif,.tif,.tiff,.avif,.svg,.ico', hidden: true }) as HTMLInputElement
   const openBtn = h('button', { class: 'primary', onclick: () => input.click() }, t('openFile'))
   const signBtn = h('button', { onclick: () => void mountStandalone('sign') }, t('newSign'))
   app.replaceChildren(
@@ -115,7 +116,7 @@ function startStandalone() {
   input.addEventListener('change', async () => {
     const f = input.files?.[0]
     if (!f) return
-    const name: ToolName = f.type.startsWith('video/') ? 'video' : 'photo'
+    const name: ToolName = f.type.startsWith('video/') ? 'video' : /\.(txt|md|csv)$/i.test(f.name) ? 'text' : 'photo'
     if (name === 'video' && params.device === 'phone') return phoneVideoBlocked()
     await mountStandalone(name, f)
   })

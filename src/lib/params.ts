@@ -18,7 +18,7 @@ export function parseParams(search: string, prefersDark = true): Params {
   return {
     embed: q.get('embed') === 'cs',
     theme: theme === 'light' || theme === 'dark' ? theme : prefersDark ? 'dark' : 'light',
-    tool: tool === 'photo' || tool === 'video' || tool === 'sign' ? tool : null,
+    tool: tool === 'photo' || tool === 'video' || tool === 'sign' || tool === 'text' ? tool : null,
     device: device === 'phone' ? 'phone' : 'desktop',
     lang: lang === 'en' ? 'en' : 'ko',
   }
