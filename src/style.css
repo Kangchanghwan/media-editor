@@ -333,15 +333,34 @@ html.dark .box.word.on { background:color-mix(in srgb, var(--el-color-primary) 4
 .text-shell .panel, .text-shell .rail { display:none; }
 .text-shell .preview { padding:0; background:var(--bg); overflow:hidden; }
 .text-wrap { flex:1; min-width:0; display:flex; flex-direction:column; }
-.text-bar { flex:none; display:flex; align-items:center; gap:6px; padding:6px 12px; border-bottom:1px solid var(--border); overflow-x:auto; scrollbar-width:none; }
+.text-bar { flex:none; display:flex; align-items:center; gap:6px; min-height:49px; padding:6px 12px; border-bottom:1px solid var(--border); overflow-x:auto; scrollbar-width:none; }
 .text-bar .el-button { margin:0; flex:none; } .text-mode-pick { flex:none; width:128px; margin-right:6px; }
 .icon-text { display:inline-flex; align-items:center; gap:6px; }
 .text-area { position:relative; flex:1; min-height:0; }
-.text-area .cm-host.cm-editor { position:absolute; inset:0; font-size:16px; outline:none; background:var(--bg); color:var(--fg); }
+/* CodeMirror 가 position:relative !important 를 쓰므로 높이로 가둔다. 안 그러면 긴 글이 스크롤되지 않는다 */
+.text-area .cm-host.cm-editor { height:100%; font-size:16px; outline:none; background:var(--bg); color:var(--fg); }
 .text-area .cm-host .cm-scroller { font-family:system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; line-height:1.7; }
 .text-area .cm-host.mono .cm-scroller { font-family:ui-monospace, Menlo, Consolas, "Apple SD Gothic Neo", monospace; font-size:14px; }
 .text-area .cm-host .cm-content { padding:20px max(20px, calc(50% - 400px)) 40vh; caret-color:var(--fg); }
 .text-area .cm-host.mono .cm-content { padding-inline:20px; }
+/* md 서식 보기 */
+.md-view { position:absolute; inset:0; overflow-y:auto; overflow-x:hidden; outline:none; background:var(--bg); color:var(--fg); }
+.md-doc { max-width:800px; margin:0 auto; padding:20px 20px 20vh; font-size:16px; line-height:1.7; overflow-wrap:anywhere; word-break:keep-all; }
+.md-doc > * { content-visibility:auto; contain-intrinsic-size:auto 60px; }
+.md-doc :is(p, ul, ol, blockquote, pre), .md-scroll { margin:0 0 14px; } .md-doc li > :is(p, ul, ol) { margin-bottom:4px; } .md-doc blockquote > :last-child { margin-bottom:0; }
+.md-doc :is(h1, h2, h3, h4, h5, h6) { margin:28px 0 10px; line-height:1.35; font-weight:700; } .md-doc > :first-child { margin-top:0; }
+.md-doc h1 { font-size:28px; padding-bottom:8px; border-bottom:1px solid var(--border); } .md-doc h2 { font-size:22px; } .md-doc h3 { font-size:19px; } .md-doc h4 { font-size:17px; } .md-doc :is(h5, h6) { font-size:16px; } .md-doc h6 { color:var(--muted); }
+.md-doc :is(ul, ol) { padding-left:26px; } .md-doc .md-task { list-style:none; position:relative; }
+.md-doc a { color:var(--accent); text-decoration:underline; text-underline-offset:3px; }
+.md-doc code { font-family:ui-monospace, Menlo, Consolas, "Apple SD Gothic Neo", monospace; font-size:.9em; background:var(--panel); border:1px solid var(--border); border-radius:4px; padding:1px 5px; }
+.md-doc pre { overflow-x:auto; background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:12px 14px; font-size:14px; line-height:1.6; white-space:pre; overflow-wrap:normal; } .md-doc pre code { background:none; border:0; padding:0; font-size:inherit; }
+.md-doc blockquote { border-left:3px solid var(--accent); padding:2px 0 2px 14px; color:var(--muted); }
+.md-doc hr { border:0; border-top:1px solid var(--border); margin:24px 0; }
+.md-doc .md-scroll { overflow-x:auto; } .md-doc table { border-collapse:collapse; } .md-doc :is(th, td) { border:1px solid var(--border); padding:6px 12px; text-align:left; overflow-wrap:normal; } .md-doc th { background:var(--panel); }
+.md-check { position:absolute; left:-24px; top:.35em; width:16px; height:16px; border:1.5px solid var(--muted); border-radius:4px; }
+.md-check.on { background:var(--accent); border-color:var(--accent); } .md-check.on::after { content:""; position:absolute; left:4px; top:1px; width:4px; height:8px; border:solid #fff; border-width:0 2px 2px 0; transform:rotate(45deg); }
+.md-img { display:inline-block; padding:4px 10px; border:1px dashed var(--border); border-radius:6px; color:var(--muted); font-size:14px; }
+.md-doc .md-html { color:var(--muted); font-family:ui-monospace, Menlo, Consolas, monospace; font-size:13px; } .md-doc pre.md-html, .md-doc .md-meta { white-space:pre-wrap; overflow-wrap:anywhere; } .md-doc .md-meta { color:var(--muted); }
 .text-area .cm-host .cm-cursor { border-left:2px solid var(--fg); }
 .text-area .cm-host .cm-selectionBackground, .text-area .cm-host.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background:color-mix(in srgb, var(--accent) 32%, transparent); }
 .text-area .cm-host .cm-panels { background:var(--panel); color:var(--fg); border-bottom:1px solid var(--border); }
@@ -366,6 +385,8 @@ html.dark .box.word.on { background:color-mix(in srgb, var(--el-color-primary) 4
 .grid-input.typing { white-space:pre-wrap; box-shadow:0 4px 14px rgba(0,0,0,.35); cursor:text; overflow:hidden auto; scrollbar-width:none; }
 @media (max-width: 767px) {
   .text-area .cm-host .cm-content { padding:14px 14px 40vh; }
+  .text-bar { min-height:57px; } .text-mode-pick { width:144px; } .text-mode-pick .el-segmented { min-height:44px; } .text-mode-pick .el-segmented__item { min-height:40px; }
+  .md-doc { padding:14px 14px 20vh; } .md-doc h1 { font-size:24px; } .md-doc h2 { font-size:20px; } .md-doc h3 { font-size:18px; }
   .grid, .grid-input { font-size:16px; }
   .el-menu.rail .el-menu-item { min-width:52px; font-size:10.5px; }
 }

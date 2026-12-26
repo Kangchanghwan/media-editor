@@ -5,6 +5,7 @@ import { t } from '../lib/i18n'
 import { decodeText, encodeText, eolOf, keepEols, type Decoded } from '../lib/textCodec'
 import { createCode } from '../text/code'
 import { createGrid, type Grid } from '../text/grid'
+import { renderMd } from '../text/md'
 import { icon } from '../ui/icons'
 import { actionButton, segment } from '../ui/widgets'
 import type { Tool, ToolFactory } from './types'
@@ -20,6 +21,8 @@ const factory: ToolFactory = (host) => {
   let eol = '\n'
   let code: ReturnType<typeof createCode> | null = null
   let grid: Grid | null = null
+  /** md 서식 보기(보기 전용). 떠 있는 동안에도 글자 편집기와 되돌리기 기록은 그대로 있다 */
+  let fmt: HTMLElement | null = null
   let dirty = false
   /** 고칠 때마다 1 증가. 내보낸 뒤 더 고쳤는지 본다 */
   let rev = 0, sentRev = 0
@@ -35,19 +38,44 @@ const factory: ToolFactory = (host) => {
 
   function show(asGrid: boolean) {
     const s = cur() ? text() : src.text
-    grid?.destroy(); code?.destroy(); grid = null; code = null; base = s
+    grid?.destroy(); code?.destroy(); grid = null; code = null; fmt = null; base = s
     if (asGrid) grid = createGrid(parseCsv(s), changed)
     else code = createCode(s, { md: ext === 'md', mono: ext === 'csv', dark: document.documentElement.classList.contains('dark'), onChange: changed })
     area.replaceChildren(cur()!.el)
-    shell.setHistory({ get canUndo() { return !!cur()?.canUndo() }, get canRedo() { return !!cur()?.canRedo() }, undo: () => cur()?.undo(), redo: () => cur()?.redo() })
+    useHistory()
     renderBar()
     if (host.params.device !== 'phone') cur()!.focus()
+  }
+  function useHistory() {
+    shell.setHistory({ get canUndo() { return !!cur()?.canUndo() }, get canRedo() { return !!cur()?.canRedo() }, undo: () => cur()?.undo(), redo: () => cur()?.redo() })
+  }
+  function showFmt(on: boolean) {
+    if (!code || on === !!fmt) return
+    if (on) {
+      const pos = code.topPos()
+      fmt = renderMd(code.text())
+      area.replaceChildren(fmt)
+      const blocks = [...fmt.firstElementChild!.children] as HTMLElement[]
+      const at = pos > 0 ? blocks.filter((b) => Number(b.dataset.from) <= pos).at(-1) : null, go = () => at?.isConnected && at.scrollIntoView({ block: 'start' })
+      go(); requestAnimationFrame(() => { go(); requestAnimationFrame(go) }) // 안 보이던 묶음은 그려지면서 높이가 바뀌므로 다시 맞춘다
+      shell.setHistory(null) // 보기 전용이라 안 보이는 글을 되돌리지 않게 한다
+      fmt.focus({ preventScroll: true })
+    } else {
+      const top = fmt!.getBoundingClientRect().top, first = ([...fmt!.firstElementChild!.children] as HTMLElement[]).find((b) => b.getBoundingClientRect().bottom > top + 24)
+      const pos = fmt!.scrollTop < 8 ? 0 : Number(first?.dataset.from ?? 0)
+      fmt = null
+      area.replaceChildren(code.el)
+      code.showPos(pos); useHistory()
+      if (host.params.device !== 'phone') code.focus()
+    }
+    renderBar()
   }
   function renderBar() {
     const isCsv = ext === 'csv', find = h('button', { class: 'icon-text', onclick: () => code?.find() }, icon('search', 16), t('cmFind'))
     bar.replaceChildren(
       ...(isCsv ? [h('div', { class: 'text-mode-pick' }, segment<string>([['grid', t('csvTable')], ['text', t('csvText')]], grid ? 'grid' : 'text', (v) => show(v === 'grid')))] : []),
-      ...(grid ? (['rowAdd', 'rowDel', 'colAdd', 'colDel'] as const).map((a) => actionButton(t(a), () => grid?.act(a))) : [find]),
+      ...(ext === 'md' ? [h('div', { class: 'text-mode-pick' }, segment<string>([['text', t('csvText')], ['fmt', t('mdFormat')]], fmt ? 'fmt' : 'text', (v) => showFmt(v === 'fmt')))] : []),
+      ...(fmt ? [] : grid ? (['rowAdd', 'rowDel', 'colAdd', 'colDel'] as const).map((a) => actionButton(t(a), () => grid?.act(a))) : [find]),
     )
   }
   function onKey(e: KeyboardEvent) {

@@ -38,6 +38,10 @@ export function createCode(text: string, opts: { md: boolean; mono: boolean; dar
     canUndo: () => undoDepth(view.state) > 0, canRedo: () => redoDepth(view.state) > 0,
     undo: () => { undo(view) }, redo: () => { redo(view) },
     find: () => { openSearchPanel(view) },
+    /** 화면 맨 위에 보이는 줄의 글자 위치 */
+    topPos: () => (view.scrollDOM.scrollTop < 8 ? 0 : view.lineBlockAtHeight(view.scrollDOM.getBoundingClientRect().top - view.documentTop + 24).from),
+    // 떼었다 다시 붙인 직후에는 높이를 몰라 자리를 못 찾는다: 한 번 그려진 뒤에 옮긴다
+    showPos: (pos: number) => requestAnimationFrame(() => { if (pos > 0) view.dispatch({ effects: EditorView.scrollIntoView(Math.min(pos, view.state.doc.length), { y: 'start', yMargin: 12 }) }); else view.scrollDOM.scrollTop = 0 }),
     focus: () => view.focus(), destroy: () => view.destroy(),
   }
 }
