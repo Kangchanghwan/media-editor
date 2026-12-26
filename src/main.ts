@@ -86,11 +86,11 @@ function startEmbed() {
       async open({ name, bytes }) {
         const tl = await loadTool(toolWanted)
         if (!tl.open) throw new BridgeError('NOT_SUPPORTED', 'open is not supported for this tool')
-        await tl.open(name, bytes)
+        await tl.open(name, bytes instanceof Blob && !tl.takesBlob ? await bytes.arrayBuffer() : bytes)
       },
-      async export({ format }) {
+      async export({ format, blob }) {
         const tl = await loadTool(toolWanted)
-        return tl.export(format)
+        return tl.export(format, blob)
       },
       async markSaved() { tool?.markSaved(); host.notifyDirty(false) },
       state: () => ({ dirty: lastDirty, tool: toolWanted }),
@@ -126,8 +126,8 @@ async function mountStandalone(name: ToolName, file?: File) {
   sh.setFile(file?.name ?? t('signTitle'), '')
   sh.setDownload(async () => {
     try {
-      const r = await tool!.export()
-      download(r.bytes, r.name || `export.${r.ext}`, r.mime)
+      const r = await tool!.export(undefined, true)
+      download(r.blob ?? r.bytes, r.name || `export.${r.ext}`, r.mime)
     } catch (e: any) { host.toast(e?.message || String(e)) }
   })
   try {
@@ -135,7 +135,7 @@ async function mountStandalone(name: ToolName, file?: File) {
   } catch { /* 저장소를 못 쓰면 안내만 건너뛴다 */ }
   toolReady = null
   const tl = await loadTool(name)
-  if (file && tl.open) await tl.open(file.name, await file.arrayBuffer())
+  if (file && tl.open) await tl.open(file.name, tl.takesBlob ? file : await file.arrayBuffer())
 }
 
 if (params.embed && window.parent !== window) startEmbed()

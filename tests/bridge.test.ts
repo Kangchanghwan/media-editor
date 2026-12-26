@@ -68,6 +68,17 @@ describe('cbEdit 브리지', () => {
     expect(s.sent[0].origin).toBe('http://localhost:3000')
     expect(s.sent[0].msg).toEqual({ cbEdit: 1, id: 'a', ok: true, result: { dirty: true, tool: 'photo' } })
   })
+  it('blob 으로 열고 내보내면 바이트를 읽거나 옮기지 않는다', async () => {
+    const file = new Blob(['video']), out = new Blob(['result'])
+    let opened: any, asked: any
+    const s = setup({ open: async (a: any) => { opened = a.bytes }, export: async (a: any) => { asked = a.blob; return { bytes: new ArrayBuffer(0), blob: out, ext: 'mp4', mime: 'video/mp4', name: 'v.mp4' } } })
+    await s.send('https://clipboardapp.org', { cbEdit: 1, id: 'o', method: 'open', args: { name: 'v.mp4', blob: file } })
+    expect(opened).toBe(file)
+    await s.send('https://clipboardapp.org', { cbEdit: 1, id: 'e', method: 'export', args: { blob: true } })
+    expect(asked).toBe(true)
+    expect(s.sent[1].msg.result.blob).toBe(out)
+    expect(s.sent[1].transfer).toEqual([])
+  })
   it('open 은 bytes 를 핸들러에 넘기고 {ok:true} 로 답한다', async () => {
     const s = setup()
     await s.send('https://clipboardapp.org', { cbEdit: 1, id: 'o', method: 'open', args: { name: 'a.jpg', bytes: new ArrayBuffer(5) } })

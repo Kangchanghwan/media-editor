@@ -13,8 +13,10 @@ export interface ToolHost {
 }
 
 export interface Tool {
-  open?(name: string, bytes: ArrayBuffer): Promise<void>
-  export(format?: string): Promise<ExportResult>
+  /** true 면 open 에 Blob 을 그대로 준다 (큰 파일을 메모리에 펼치지 않는다) */
+  takesBlob?: boolean
+  open?(name: string, bytes: ArrayBuffer | Blob): Promise<void>
+  export(format?: string, asBlob?: boolean): Promise<ExportResult>
   isDirty(): boolean
   markSaved(): void
   setTheme?(theme: Theme): void

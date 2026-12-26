@@ -64,7 +64,7 @@ const factory: ToolFactory = (host) => {
 
   const tool: Tool = {
     async open(name, bytes) {
-      session = await PhotoSession.load(name, bytes)
+      session = await PhotoSession.load(name, (bytes as ArrayBuffer))
       const s = session
       shell.stage.replaceChildren(s.canvas)
       s.onChange(() => { updateFile(); host.notifyDirty(s.dirty) })
