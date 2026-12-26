@@ -93,7 +93,7 @@ function startEmbed() {
         const tl = await loadTool(toolWanted)
         return tl.export(format, blob)
       },
-      async markSaved() { tool?.markSaved(); host.notifyDirty(false) },
+      async markSaved() { tool?.markSaved(); host.notifyDirty(false); if (tool?.isDirty()) setTimeout(() => host.notifyDirty(true)) }, // 저장하는 동안 더 고친 것이 있으면 답을 보낸 뒤 다시 알린다
       state: () => ({ dirty: lastDirty, tool: toolWanted }),
       async setTheme({ theme }) { applyTheme(theme) },
     },

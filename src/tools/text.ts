@@ -2,7 +2,7 @@ import { BridgeError, type ExportResult } from '../lib/bridge'
 import { parseCsv, writeCsv } from '../lib/csv'
 import { fmtBytes, h } from '../lib/dom'
 import { t } from '../lib/i18n'
-import { decodeText, encodeText, eolOf, type Decoded } from '../lib/textCodec'
+import { decodeText, encodeText, eolOf, keepEols, type Decoded } from '../lib/textCodec'
 import { createCode } from '../text/code'
 import { createGrid, type Grid } from '../text/grid'
 import { icon } from '../ui/icons'
@@ -21,17 +21,21 @@ const factory: ToolFactory = (host) => {
   let code: ReturnType<typeof createCode> | null = null
   let grid: Grid | null = null
   let dirty = false
+  /** 고칠 때마다 1 증가. 내보낸 뒤 더 고쳤는지 본다 */
+  let rev = 0, sentRev = 0
+  /** 글자 편집기를 열 때의 글: 줄바꿈이 섞인 파일에서 고치지 않은 줄을 원래대로 되돌린다 */
+  let base = ''
   /** 바뀐 적이 없으면 원래 바이트를 그대로 준다 */
   let touched = false
   const bar = h('div', { class: 'text-bar' }), area = h('div', { class: 'text-area' })
 
-  const changed = () => { touched = true; if (!dirty) { dirty = true; host.notifyDirty(true) } shell.refreshHistory() }
+  const changed = () => { touched = true; rev++; if (!dirty) { dirty = true; host.notifyDirty(true) } shell.refreshHistory() }
   const cur = () => grid ?? code
-  function text(): string { if (!touched) return src.text; grid?.flush(); return grid ? writeCsv(grid.csv) : code!.text(eol) }
+  function text(): string { if (!touched) return src.text; grid?.flush(); return grid ? writeCsv(grid.csv) : keepEols(base, code!.text(), eol) }
 
   function show(asGrid: boolean) {
     const s = cur() ? text() : src.text
-    grid?.destroy(); code?.destroy(); grid = null; code = null
+    grid?.destroy(); code?.destroy(); grid = null; code = null; base = s
     if (asGrid) grid = createGrid(parseCsv(s), changed)
     else code = createCode(s, { md: ext === 'md', mono: ext === 'csv', dark: document.documentElement.classList.contains('dark'), onChange: changed })
     area.replaceChildren(cur()!.el)
@@ -73,13 +77,14 @@ const factory: ToolFactory = (host) => {
       if (!orig) throw new BridgeError('NOT_OPENED', 'no text opened')
       const meta = { ext, mime: MIME[ext] ?? 'text/plain', name }
       const s = text()
+      sentRev = rev
       if (!touched || s === src.text) return { bytes: orig.slice().buffer, ...meta }
       const out = encodeText(s, src.enc, src.bom)
       if (out.changed) host.toast(t('textUtf8'))
       return { bytes: out.bytes.buffer, ...meta }
     },
     isDirty: () => dirty,
-    markSaved() { dirty = false },
+    markSaved() { dirty = rev !== sentRev },
     dispose() { window.removeEventListener('keydown', onKey, true); grid?.destroy(); code?.destroy() },
   }
   return tool

@@ -58,7 +58,7 @@ export function mount({ session, preview, panel, shell, host, setExporter }: Tab
   }
 
   // ---- 바꾸기·되돌리기
-  function commit(next: Item[]) { undo.push(items); redo.length = 0; items = next; changed() }
+  function commit(next: Item[]) { undo.push(items); redo.length = 0; session.dropRedo(); items = next; changed() }
   function changed() {
     if (sel != null && !cur()) sel = null
     host.notifyDirty(session.dirty || items.length > 0)

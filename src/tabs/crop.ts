@@ -28,10 +28,15 @@ export function mount({ session, preview, panel, shell, host, setExporter }: Tab
 
   function paint() {
     Object.assign(box.style, { left: f.x * k + 'px', top: f.y * k + 'px', width: f.w * k + 'px', height: f.h * k + 'px' })
+    // 폰: 작은 틀은 손잡이를 바깥으로 빼서 겹치지 않게 한다. 사진 끝에 붙었으면 남은 만큼만
+    const small = Math.min(f.w, f.h) * k < 150
+    const out = (gap: number) => (small ? -Math.min(30, gap * k) : 0) + 'px'
+    for (const [v, gap] of [['--l', f.x], ['--t', f.y], ['--r', W - f.x - f.w], ['--b', H - f.y - f.h]] as const) box.style.setProperty(v, out(gap))
+    box.classList.toggle('small', small)
   }
   function sync() {
-    const r = roundFrame(f, W, H), full = isFull(f, W, H)
-    paint()
+    const r = roundFrame(f, W, H, RATIOS[pick].value), full = isFull(f, W, H, RATIOS[pick].value)
+    paint(); shell.refreshHistory()
     shell.setSummary(`${r.w} × ${r.h}`, full ? null : t('cropFrom', { w: W, h: H }))
     shell.setPrimary(primaryButton(t('cropApply'), apply, full))
     host.notifyDirty(session.dirty || !full)
@@ -42,10 +47,22 @@ export function mount({ session, preview, panel, shell, host, setExporter }: Tab
     })))
   }
 
+  /** 틀을 사진 전체로. 옮긴 적이 없으면 false */
+  function clearFrame() {
+    if (isFull(f, W, H, RATIOS[pick].value)) return false
+    pick = 0; f = fullFrame(W, H); renderRatios(); sync()
+    return true
+  }
+  // 되돌리기는 맞추던 틀부터 푼다. 틀을 남긴 채 사진을 되돌리면 옛 틀이 되돌린 사진에 적용된다
+  shell.setHistory({
+    get canUndo() { return !isFull(f, W, H, RATIOS[pick].value) || session.canUndo }, get canRedo() { return session.canRedo },
+    undo: () => { if (!clearFrame()) session.undo() }, redo: () => { clearFrame(); session.redo() },
+  })
+
   function apply() {
-    if (isFull(f, W, H)) return
-    const r = roundFrame(f, W, H)
-    f = fullFrame(W, H) // 아래 edit 가 이 탭을 다시 그리므로 먼저 비운다
+    if (isFull(f, W, H, RATIOS[pick].value)) return
+    const r = roundFrame(f, W, H, RATIOS[pick].value)
+    pick = 0; f = fullFrame(W, H) // 아래 edit 가 이 탭을 다시 그리므로 먼저 비운다
     session.edit((ctx) => {
       const img = ctx.getImageData(r.x, r.y, r.w, r.h)
       ctx.canvas.width = r.w; ctx.canvas.height = r.h

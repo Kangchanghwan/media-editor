@@ -7,6 +7,13 @@ describe('자르기 틀', () => {
     expect(Math.abs(f.w / r - f.h)).toBeLessThanOrEqual(1)
     expect(f.x + f.w).toBeLessThanOrEqual(W); expect(f.y + f.h).toBeLessThanOrEqual(H)
   })
+  it('여러 사진 크기에서도 비율 오차 1px 이하', () => {
+    for (let w = 100; w < 2000; w += 37) for (let h = 100; h < 2000; h += 53) for (const r of [1, 4 / 3, 3 / 4, 16 / 9, 9 / 16]) {
+      const f = roundFrame(fitRatio(fullFrame(w, h), r, w, h), w, h, r)
+      expect(Math.abs(f.w - f.h * r)).toBeLessThanOrEqual(1); expect(Math.abs(f.w / r - f.h)).toBeLessThanOrEqual(1)
+      expect(f.x + f.w).toBeLessThanOrEqual(w); expect(f.y + f.h).toBeLessThanOrEqual(h)
+    }
+  })
   it('어느 손잡이를 어디로 끌어도 사진 안이고 비율을 지킨다', () => {
     for (const r of [null, 1, 16 / 9, 9 / 16]) for (const hd of HANDLES) for (const dx of [-9000, -700, 33, 9000]) for (const dy of [-9000, -90, 500, 9000]) {
       const s = fitRatio({ x: 900, y: 700, w: 1500, h: 1200 }, r, W, H)

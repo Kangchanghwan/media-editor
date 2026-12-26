@@ -56,3 +56,17 @@ export function eolOf(s: string): string {
   const crlf = s.split('\r\n').length - 1, lf = s.split('\n').length - 1 - crlf, cr = s.split('\r').length - 1 - crlf
   return crlf >= lf && crlf >= cr && crlf > 0 ? '\r\n' : cr > lf ? '\r' : '\n'
 }
+
+/** 편집기가 \n 으로 합친 글에 원래 줄바꿈을 되돌린다. 엑셀 CSV 는 줄 끝이 CRLF, 칸 안이 LF 로 섞여 있다. 새로 생긴 줄은 eol 을 쓴다 */
+export function keepEols(base: string, edited: string, eol: string): string {
+  const old = base.split(/(\r\n|\r|\n)/) // [글, 줄바꿈, 글, 줄바꿈, …, 글]
+  const kinds = new Set(old.filter((_, i) => i % 2))
+  if (kinds.size < 2) return edited.replaceAll('\n', kinds.size ? [...kinds][0] : eol)
+  const a = old.filter((_, i) => i % 2 === 0), b = edited.split('\n')
+  let p = 0, s = 0
+  while (p < a.length && p < b.length && a[p] === b[p]) p++
+  while (s < a.length - p && s < b.length - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++
+  const same = a.length === b.length
+  const at = (i: number) => (same || i < p ? i : i >= b.length - s ? i - b.length + a.length : -1)
+  return b.map((line, i) => (i === b.length - 1 ? line : line + (old[at(i) * 2 + 1] ?? eol))).join('')
+}

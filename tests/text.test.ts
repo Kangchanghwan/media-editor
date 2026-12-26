@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { colName, guessDelim, parseCsv, writeCsv } from '../src/lib/csv'
-import { decodeText, encodeText, eolOf } from '../src/lib/textCodec'
+import { decodeText, encodeText, eolOf, keepEols } from '../src/lib/textCodec'
 const b = (...n: number[]) => new Uint8Array(n)
 describe('글 인코딩', () => {
   const cp = b(0xc7, 0xd1, 0xb1, 0xdb, 0x2c, 0xb0, 0xa1, 0x0d, 0x0a) // "한글,가"
@@ -27,6 +27,14 @@ describe('글 인코딩', () => {
     }
   })
   it('모르는 인코딩도 잃지 않는다', () => { const x = b(0xff, 0x41, 0x80, 0x0a); const d = decodeText(x); expect(encodeText(d.text, d.enc, d.bom).bytes).toEqual(x) })
+  it('줄바꿈이 섞인 글은 고치지 않은 줄을 그대로 둔다', () => {
+    const s = 'a\r\n"x\ny"\r\nc\r\n'
+    expect(keepEols(s, 'a\n"x\ny"\nC\n', '\r\n')).toBe('a\r\n"x\ny"\r\nC\r\n')
+    expect(keepEols(s, 'a\nnew\n"x\ny"\nc\n', '\r\n')).toBe('a\r\nnew\r\n"x\ny"\r\nc\r\n')
+    expect(keepEols(s, 'a\nc\n', '\r\n')).toBe('a\r\nc\r\n')
+    expect(keepEols(s, s.replaceAll('\r\n', '\n'), '\r\n')).toBe(s)
+    expect(keepEols('a\nb', 'a\nb\nc', '\n')).toBe('a\nb\nc'); expect(keepEols('a', 'a\nb', '\r\n')).toBe('a\r\nb')
+  })
   it('줄바꿈', () => { expect(eolOf('a\r\nb')).toBe('\r\n'); expect(eolOf('a\nb')).toBe('\n'); expect(eolOf('a')).toBe('\n') })
 })
 describe('CSV', () => {

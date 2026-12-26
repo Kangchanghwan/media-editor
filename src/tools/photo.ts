@@ -95,7 +95,7 @@ const factory: ToolFactory = (host) => {
       return session.export()
     },
     isDirty: () => !!session?.dirty,
-    markSaved() { if (session) { session.pixelsEdited = session.pixelsEdited; session.bytesChanged = false } },
+    markSaved() { session?.markSaved() },
     dispose() { if (typeof unmountTab === 'function') unmountTab() },
   }
   return tool

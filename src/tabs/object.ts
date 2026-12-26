@@ -110,7 +110,7 @@ export function mount({ session, preview, panel, shell, host }: TabCtx) {
     if (alive) { paintMask(); render() }
   }
   function set(p: Prompt, keepMask: boolean) {
-    undo.push(prompt); redo.length = 0; prompt = p
+    undo.push(prompt); redo.length = 0; session.dropRedo(); prompt = p
     if (!keepMask) { mask = null; paintMask() }
     refresh()
   }

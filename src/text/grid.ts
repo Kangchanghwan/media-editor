@@ -113,10 +113,11 @@ export function createGrid(csv: Csv, onChange: () => void): Grid {
     const v = input.value
     if (!typing) return // 사람이 친 것만 옮긴다
     typing = false
-    if (v !== (rows[r].cells[c] ?? '')) {
+    const was = rows[r].cells[c] ?? ''
+    if (v !== was.replace(/\r\n?/g, '\n')) { // 입력칸은 줄바꿈을 \n 으로 바꿔 준다
       const at: [number, number] = [r, c], old = rows[r], nw: Row = { cells: [...old.cells], raw: null, eol: old.eol }
       while (nw.cells.length <= c) nw.cells.push('')
-      nw.cells[c] = v
+      nw.cells[c] = was.includes('\r\n') ? v.replaceAll('\n', '\r\n') : v
       rows[r] = nw
       done.push({ at, redo: () => { rows[at[0]] = nw }, undo: () => { rows[at[0]] = old } }); undone.length = 0
       onChange()
@@ -164,8 +165,13 @@ export function createGrid(csv: Csv, onChange: () => void): Grid {
   el.addEventListener('pointerdown', (e) => {
     const cell = (e.target as HTMLElement).closest<HTMLElement>('.gc')
     if (!cell) return
+    if (e.pointerType === 'touch') return // 손가락은 밀어서 볼 수도 있으니 떼었을 때(click) 고른다
     e.preventDefault()
     go(Number(cell.parentElement!.dataset.r), Number(cell.dataset.c))
+  })
+  el.addEventListener('click', (e) => {
+    const cell = (e.target as HTMLElement).closest<HTMLElement>('.gc')
+    if (cell && (e as PointerEvent).pointerType === 'touch') go(Number(cell.parentElement!.dataset.r), Number(cell.dataset.c))
   })
   let raf = 0
   el.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => draw()) }, { passive: true })
@@ -181,12 +187,12 @@ export function createGrid(csv: Csv, onChange: () => void): Grid {
       next.splice(r + 1, 0, { ...blank(), eol: keepTail ? '' : csv.eol })
       push({ at: [r + 1, c], redo: () => swap(next), undo: () => swap(before) })
     } else if (a === 'rowDel') {
-      const next = rows.length > 1 ? rows.filter((_, i) => i !== r) : [{ ...blank(), eol: rows[0].eol }]
+      const next = rows.length > 1 ? rows.filter((_, i) => i !== r) : [{ ...blank(), raw: '', eol: '' }]
       push({ at: [Math.min(r, next.length - 1), c], redo: () => swap(next), undo: () => swap(before) })
     } else {
       const add = a === 'colAdd'
       if (!add && cols <= 1) return
-      const next = rows.map((x) => { const cells = [...x.cells]; while (cells.length < (add ? c + 1 : 0)) cells.push(''); add ? cells.splice(c + 1, 0, '') : cells.splice(c, 1); return { cells, raw: null, eol: x.eol } })
+      const next = rows.map((x) => { if (x.raw === '' || x.cells.length <= c) return x; const cells = [...x.cells]; add ? cells.splice(c + 1, 0, '') : cells.splice(c, 1); return { cells, raw: null, eol: x.eol } })
       push({ at: [r, add ? c + 1 : Math.min(c, cols - 2)], redo: () => { swap(next); cols = oldCols + (add ? 1 : -1); measure() }, undo: () => { swap(before); cols = oldCols; measure() } })
     }
   }

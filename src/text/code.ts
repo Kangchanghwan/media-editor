@@ -34,7 +34,7 @@ export function createCode(text: string, opts: { md: boolean; mono: boolean; dar
   return {
     el: view.dom, view,
     doc: (): Text => view.state.doc,
-    text: (eol: string) => view.state.doc.toString().replaceAll('\n', eol),
+    text: () => view.state.doc.toString(),
     canUndo: () => undoDepth(view.state) > 0, canRedo: () => redoDepth(view.state) > 0,
     undo: () => { undo(view) }, redo: () => { redo(view) },
     find: () => { openSearchPanel(view) },

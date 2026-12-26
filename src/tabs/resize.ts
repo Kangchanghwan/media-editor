@@ -18,7 +18,9 @@ export function mount({ session, shell, preview }: TabCtx) {
   // ---- 캔버스: 전후 비교
   const orig = document.createElement('canvas')
   orig.width = session.canvas.width; orig.height = session.canvas.height
-  orig.getContext('2d')!.drawImage(session.canvas, 0, 0)
+  let drawn = -1
+  const drawOrig = () => { const x = orig.getContext('2d')!; x.clearRect(0, 0, orig.width, orig.height); x.drawImage(session.canvas, 0, 0); drawn = session.version }
+  drawOrig()
   const resImg = h('img', { alt: '', draggable: false }) as HTMLImageElement
   const view = new CompareView(orig, resImg)
   const cmp = view.el
@@ -115,6 +117,7 @@ export function mount({ session, shell, preview }: TabCtx) {
   // 바꾸는 즉시 '변환 중'을 보여 주고(이전 숫자를 남기지 않음), 0.3초 모았다가 계산한다
   const off = session.onChange(() => {
     clearTimeout(timer)
+    if (drawn !== session.version) { drawOrig(); showResult(null); render() } // 이 탭에서 되돌리기·다시하기
     if (!(isDefaultOutput(session.output) && !session.pixelsEdited)) { shell.setSummary(t('converting'), null, false, true); shell.busy(true, t('convertingTo', { f: FORMAT_LABEL[resolveFormat(session.outKind, session.output)] })) }
     timer = window.setTimeout(estimate, 300)
   })

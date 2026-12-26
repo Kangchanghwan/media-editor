@@ -5,7 +5,7 @@ export const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi))
 
 export const fullFrame = (W: number, H: number): Frame => ({ x: 0, y: 0, w: W, h: H })
-export const isFull = (f: Frame, W: number, H: number) => { const r = roundFrame(f, W, H); return r.x === 0 && r.y === 0 && r.w === W && r.h === H }
+export const isFull = (f: Frame, W: number, H: number, ratio: number | null = null) => { const r = roundFrame(f, W, H, ratio); return r.x === 0 && r.y === 0 && r.w === W && r.h === H }
 
 /** 틀 가운데를 지키면서 비율에 맞는 가장 큰 틀 */
 export function fitRatio(cur: Frame, ratio: number | null, W: number, H: number): Frame {
@@ -39,8 +39,10 @@ export function resizeFrame(f: Frame, hd: Handle, dx: number, dy: number, ratio:
   return { x: L ? f.x + f.w - w : R ? f.x : cx - w / 2, y: T ? f.y + f.h - h : B ? f.y : cy - h / 2, w, h }
 }
 
-/** 실제로 잘라낼 정수 픽셀 */
-export function roundFrame(f: Frame, W: number, H: number): Frame {
-  const w = clamp(Math.round(f.w), 1, W), h = clamp(Math.round(f.h), 1, H)
+/** 실제로 잘라낼 정수 픽셀. 비율이 있으면 짧은 변을 먼저 정하고 긴 변을 거기에 맞춘다(따로 반올림하면 1px 넘게 어긋난다) */
+export function roundFrame(f: Frame, W: number, H: number, ratio: number | null = null): Frame {
+  let w = clamp(Math.round(f.w), 1, W), h = clamp(Math.round(f.h), 1, H)
+  if (ratio && ratio > 1) w = clamp(Math.round(h * ratio), 1, W)
+  else if (ratio) h = clamp(Math.round(w / ratio), 1, H)
   return { x: clamp(Math.round(f.x), 0, W - w), y: clamp(Math.round(f.y), 0, H - h), w, h }
 }

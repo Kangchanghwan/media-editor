@@ -54,7 +54,12 @@ export class PhotoSession {
   get canUndo() { return this.history.length > 0 }
   get canRedo() { return this.redoStack.length > 0 }
   pdfDirty = false
-  get dirty() { return this.pixelsEdited || this.bytesChanged || this.pdfDirty || !isDefaultOutput(this.output) }
+  private stamp() { return JSON.stringify([this.version, this.output]) }
+  /** 마지막으로 내보낸 상태와 저장이 끝난 상태. 저장한 그대로면 '변경됨'이 아니다 */
+  private exported = ''
+  private saved = ''
+  markSaved() { this.saved = this.exported; this.bytesChanged = false; this.pdfDirty = false }
+  get dirty() { return this.bytesChanged || this.pdfDirty || ((this.pixelsEdited || !isDefaultOutput(this.output)) && this.saved !== this.stamp()) }
   bytesChanged = false
   output: OutputSettings = { ...DEFAULT_OUTPUT }
   /** 편집 버전: 픽셀이 바뀔 때마다 증가 (추정 캐시 무효화용) */
@@ -94,6 +99,9 @@ export class PhotoSession {
     this.changed()
   }
 
+  /** 되돌린 뒤 새로 고치기 시작하면 다시하기는 버린다 */
+  dropRedo() { this.redoStack = [] }
+
   undo(): boolean {
     const s = this.history.pop()
     if (!s) return false
@@ -126,6 +134,7 @@ export class PhotoSession {
 
   /** 현재 캔버스를 원본 해상도 한 쪽 PDF 로 */
   async exportPdf(): Promise<ExportResult> {
+    this.exported = this.stamp()
     const base = this.name.replace(/\.[^.]+$/, '') || 'photo'
     const { buildSinglePagePdf } = await import('./pdf')
     const bytes = await buildSinglePagePdf(this.canvas, this.kind)
@@ -134,6 +143,7 @@ export class PhotoSession {
 
   /** 아직 아무 처리도 안 했으면 원본(또는 바이트 수준 가공본) 그대로, 아니면 canvas 를 인코딩해서 돌려준다 */
   async export(): Promise<ExportResult> {
+    this.exported = this.stamp()
     const base = this.name.replace(/\.[^.]+$/, '') || 'photo'
     if (!this.pixelsEdited && isDefaultOutput(this.output)) {
       const copy = this.bytes.slice().buffer
