@@ -5,11 +5,11 @@ import { ellipseBounds, faceEllipse } from '../lib/faceShape'
 import type { Rect } from '../photo/effects'
 import { detectFaces } from '../photo/faceDetect'
 import { MaskLayer } from '../photo/maskLayer'
-import { DEFAULT_BLOCK, MAX_BLOCK, MIN_BLOCK, renderMosaic } from '../photo/mosaicRender'
+import { autoBlock, maxBlockFor, MIN_BLOCK, renderMosaic } from '../photo/mosaicRender'
 import { RegionLayer } from '../photo/regions'
 import type { TabCtx } from '../tools/photo'
 import { icon } from '../ui/icons'
-import { actionButton, checkbox, chip, emptyState, primaryButton, section, segment, slider, textButton } from '../ui/widgets'
+import { actionButton, checkbox, chip, emptyState, primaryButton, section, segment, slider, textButton, type SliderEl } from '../ui/widgets'
 
 const FACE = 1
 
@@ -17,7 +17,12 @@ const FACE = 1
 export function mount({ session, preview, panel, host, shell, setExporter }: TabCtx) {
   let selOnly = false
   let tool: 'rect' | 'brush' = 'rect'
-  let block = DEFAULT_BLOCK
+  let block = autoBlock(session.width, session.height)
+  /** 강도를 손으로 바꿨다: 그 뒤로는 영역이 달라져도 자동으로 바꾸지 않는다 */
+  let manual = false
+  let strengthMax = 0
+  let strengthSlider: SliderEl | null = null
+  let strengthVal: HTMLElement | null = null
   let gray = false
   let alive = true
   let timer: number | undefined
@@ -51,8 +56,11 @@ export function mount({ session, preview, panel, host, shell, setExporter }: Tab
   const grid = h('div', { class: 'face-grid' })
   const strengthEl = h('div', { class: 'sect' })
   const grayEl = h('div', { class: 'sect' })
-  regionBox.append(toolEl, brushEl, detectEl, statusEl, grid)
-  panel.append(toggleEl, regionBox, strengthEl, grayEl)
+  // 강도는 얼굴 감지보다 위에 둔다: 휴대폰에서 아래로 밀려 잘리지 않게
+  const faceBox = h('div', { class: 'sect-group' })
+  regionBox.append(toolEl, brushEl)
+  faceBox.append(detectEl, statusEl, grid)
+  panel.append(toggleEl, regionBox, strengthEl, faceBox, grayEl)
 
   // ---- 미리보기
   function rects(): Rect[] { return layer.selected.filter((b) => !b.ellipse).map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h })) }
@@ -72,7 +80,17 @@ export function mount({ session, preview, panel, host, shell, setExporter }: Tab
     if (out) ctx.putImageData(out, 0, 0)
     else ctx.drawImage(session.canvas, 0, 0)
   }
-  function schedule() { clearTimeout(timer); timer = window.setTimeout(() => { redraw(); renderApply() }, 30) }
+  /** 고른 영역 크기에 맞춰 강도를 자동으로 맞춘다 */
+  function syncBlock() {
+    if (strengthMax !== maxBlockFor(session.width, session.height)) renderStrength()
+    if (manual) return
+    const boxes = selOnly ? layer.selected : []
+    block = autoBlock(session.width, session.height, { rects: boxes.filter((b) => !b.ellipse), faces: boxes.filter((b) => b.ellipse), brush: brushOn() ? brush.diameter : 0 })
+    strengthSlider?.setValue(block)
+    if (strengthVal) strengthVal.textContent = strengthLabel()
+  }
+  const strengthLabel = () => (manual ? block + 'px' : t('pxAuto', { n: block }))
+  function schedule() { syncBlock(); clearTimeout(timer); timer = window.setTimeout(() => { redraw(); renderApply() }, 30) }
   function invalidate() { base = null; thumbs.clear() }
 
   // ---- 적용 (되돌리기/다시 실행은 앱 공통)
@@ -128,16 +146,19 @@ export function mount({ session, preview, panel, host, shell, setExporter }: Tab
     layer.drawEnabled = selOnly && tool === 'rect'
     layer.setInteractive(selOnly && tool === 'rect')
     brush.setActive(selOnly && tool === 'brush')
-    regionBox.hidden = !selOnly
+    regionBox.hidden = faceBox.hidden = !selOnly
     hintEl.hidden = !selOnly || hintGone
     renderBrush()
     hintEl.textContent = tool === 'rect' ? t('hintRect') : t('hintBrush')
   }
   function renderStrength() {
-    const val = h('span', { class: 'muted' }, block + 'px')
+    strengthMax = maxBlockFor(session.width, session.height)
+    block = Math.min(block, strengthMax)
+    const val = strengthVal = h('span', { class: 'muted' }, strengthLabel())
+    strengthSlider = slider(MIN_BLOCK, strengthMax, block, (v) => { manual = true; block = v; val.textContent = strengthLabel(); schedule() }, 1)
     strengthEl.replaceChildren(
       h('div', { class: 'row' }, h('div', { class: 'sect-label' }, t('pxStrength')), val),
-      slider(MIN_BLOCK, MAX_BLOCK, block, (v) => { block = v; val.textContent = v + 'px'; schedule() }, 1),
+      strengthSlider,
     )
     renderGray()
   }

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { pixelate, renderMosaicData, clampBlock } from '../src/photo/mosaicRender'
+import { autoBlock, maxBlockFor, pixelate, renderMosaicData, clampBlock } from '../src/photo/mosaicRender'
+import { faceEllipse } from '../src/lib/faceShape'
 import { clampRect, iou, mergeBoxes, expandRect } from '../src/photo/effects'
 
 /** 가로 세로 변하는 w×h RGBA 테스트 그림 (모든 픽셀이 다르다) */
@@ -31,6 +32,33 @@ describe('모자이크(픽셀화)', () => {
     expect(px(blockSizeAvg, 2, 0, 0)).toEqual([50, 50, 50, 255])
   })
   it('칸 크기는 2~100 으로 제한된다', () => { expect(clampBlock(1)).toBe(2); expect(clampBlock(500)).toBe(100); expect(clampBlock(12)).toBe(12) })
+  it('기본 칸 크기는 사진과 고른 영역을 따라 커진다', () => {
+    expect(autoBlock(400, 300)).toBe(12) // 작은 사진은 예전 그대로
+    expect(autoBlock(1600, 1000)).toBe(32)
+    expect(autoBlock(4000, 2500)).toBe(80)
+    expect(autoBlock(1600, 1000, { rects: [{ x: 0, y: 0, w: 600, h: 150 }] })).toBe(50) // 한 줄 글자: 3칸 높이
+    expect(autoBlock(1600, 1000, { rects: [{ x: 0, y: 0, w: 10, h: 10 }] })).toBe(32)
+    expect(autoBlock(1600, 1000, { rects: [{ x: 0, y: 0, w: 1600, h: 1000 }] })).toBe(maxBlockFor(1600, 1000))
+    expect(autoBlock(1600, 1000, { faces: [{ x: 0, y: 0, w: 300, h: 360 }] })).toBe(50)
+    expect(autoBlock(1600, 1000, { brush: 180 })).toBe(60)
+  })
+  it('큰 사진에서는 100px 보다 큰 칸도 그대로 그려진다', () => {
+    expect(maxBlockFor(1200, 800)).toBe(100)
+    expect(maxBlockFor(4000, 2500)).toBe(333)
+    const W = 2400, H = 4, s = img(W, H)
+    const out = pixelate(s, W, H, 200, null, false)
+    expect(px(out, W, 0, 0)).toEqual(px(out, W, 199, 3))
+  })
+  it('칸이 얼굴보다 커도 얼굴 가운데가 빈틈없이 가려진다', () => {
+    const W = 200, H = 200, s = img(W, H)
+    for (const [cx, cy] of [[50, 50], [83, 71], [120, 101]]) {
+      const e = { ...faceEllipse({ x: cx - 20, y: cy - 20, w: 40, h: 40 } as any, 0) }
+      const out = renderMosaicData(s, W, H, { ...O, scopeAll: false, ellipses: [e], block: 100 })!
+      let same = 0
+      for (let y = cy - 8; y < cy + 8; y++) for (let x = cx - 8; x < cx + 8; x++) if (px(out, W, x, y).join() === px(s, W, x, y).join()) same++
+      expect(same).toBeLessThan(5)
+    }
+  })
   it('선택 영역 모드: 선택 밖 픽셀은 원본과 완전히 같다', () => {
     const W = 16, H = 16, s = img(W, H)
     const r = { x: 4, y: 4, w: 8, h: 8 }
