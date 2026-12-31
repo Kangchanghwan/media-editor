@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeVideoBitrate, needsBitrateCap, fitSize, clampTrim, fmtTime, AUDIO_BPS, MIN_VIDEO_BPS } from '../src/lib/videoMath'
+import { shrinkSteps, willOverflow, lowerBitrate, computeVideoBitrate, needsBitrateCap, fitSize, clampTrim, fmtTime, AUDIO_BPS, MIN_VIDEO_BPS } from '../src/lib/videoMath'
 
 describe('영상 비트레이트 계산', () => {
   it('목표 크기 × 8 ÷ 길이에서 오디오와 여유를 뺀다', () => {
@@ -59,5 +59,25 @@ describe('타임라인 계산', () => {
     expect(estimateBytes(100, 10, 5, null)).toBe(50)
     expect(estimateBytes(100, 10, 5, 30)).toBe(30)
     expect(estimateBytes(100, 10, 5, 80)).toBe(50)
+  })
+})
+
+describe('목표 크기를 넘었을 때', () => {
+  it('고른 크기부터 1080p → 720p → 480p 로 줄인다', () => {
+    expect(shrinkSteps(3840, 2160, null)).toEqual([null, 1080, 720, 480])
+    expect(shrinkSteps(1080, 1920, null)).toEqual([null, 720, 480])
+    expect(shrinkSteps(1920, 1080, 720)).toEqual([720, 480])
+    expect(shrinkSteps(640, 360, null)).toEqual([null])
+  })
+  it('목표를 넘었거나 두 배 넘게 갈 것이 보이면 멈춘다', () => {
+    expect(willOverflow(11, 0.1, 10)).toBe(true)
+    expect(willOverflow(6, 0.25, 10)).toBe(true)
+    expect(willOverflow(6, 0.1, 10)).toBe(false) // 앞부분만 보고 판단하지 않는다
+    expect(willOverflow(9, 0.9, 10)).toBe(false)
+  })
+  it('조금 넘치면 화질만 낮추고, 많이 넘치면 화면을 줄이게 한다', () => {
+    expect(lowerBitrate(1_200_000, 12, 10)).toBe(900_000)
+    expect(lowerBitrate(1_200_000, 100, 10)).toBeNull()
+    expect(lowerBitrate(MIN_VIDEO_BPS, 12, 10)).toBeNull()
   })
 })

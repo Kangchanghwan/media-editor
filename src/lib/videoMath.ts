@@ -55,6 +55,25 @@ export function estimateBytes(originalBytes: number, fullDuration: number, trimm
   return Math.round(targetBytes != null && est > targetBytes ? targetBytes : est)
 }
 
+/** 목표 크기를 못 맞췄을 때 차례로 시도할 짧은 변 (첫 칸은 고른 크기 그대로) */
+export function shrinkSteps(w: number, h: number, maxShort: number | null): (number | null)[] {
+  const now = Math.min(w, h, maxShort ?? Infinity)
+  return [maxShort, ...[1080, 720, 480].filter((s) => s < now)]
+}
+
+/** 만드는 중에 이미 목표를 넘었거나, 넘을 것이 확실하면 true (끝까지 만들지 않고 바로 줄인다) */
+export function willOverflow(written: number, progress: number, target: number): boolean {
+  return written > target || (progress >= 0.25 && written / progress > target * 2)
+}
+
+/** 조금 넘쳤으면 같은 화면 크기에서 쓸 더 낮은 비트레이트, 많이 넘쳤으면 null (화면 크기를 줄인다) */
+export function lowerBitrate(bitrate: number, estimated: number, target: number): number | null {
+  const over = estimated / target
+  if (over > 1.6) return null
+  const next = Math.floor((bitrate / over) * 0.9)
+  return next < MIN_VIDEO_BPS ? null : next
+}
+
 /** 캡컷(CapCut PC) 단축키를 따라 만든 영상 편집 동작 */
 export type VideoKeyAction =
   | 'play' | 'prevFrame' | 'nextFrame' | 'back1s' | 'fwd1s'
