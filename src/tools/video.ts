@@ -2,7 +2,7 @@ import { BridgeError, type ExportResult } from '../lib/bridge'
 import { h, fmtBytes, download } from '../lib/dom'
 import { BlobSink } from '../lib/blobSink'
 import { t } from '../lib/i18n'
-import { clampTrim, computeVideoBitrate, dragHandle, estimateBytes, fitSize, fmtTime, needsBitrateCap, nextPoint, stepFrame, timeToFrac, videoKeyAction } from '../lib/videoMath'
+import { clampTrim, computeVideoBitrate, dragHandle, estimateBytes, fitSize, fmtTime, lowerBitrate, needsBitrateCap, nextPoint, shrinkSteps, stepFrame, timeToFrac, videoKeyAction, willOverflow } from '../lib/videoMath'
 import { frameFileName, grabFrame, readFrameTimes, stepFrameTimes, type GrabbedFrame } from '../lib/frame'
 import { icon } from '../ui/icons'
 import { chip, numberInput, primaryButton, progressBlock, section, segment } from '../ui/widgets'
@@ -42,7 +42,7 @@ const factory: ToolFactory = (host) => {
   let targetMB: number | null = null // null = 원본
   let customOn = false
   let maxShort: number | null = null
-  let result: { blob: Blob; fmt: Out } | null = null
+  let result: { blob: Blob; fmt: Out; over?: boolean } | null = null // over = 고른 목표 크기를 넘긴 결과
   let dirty = false
   let running: { cancel(): Promise<void> } | null = null
   let cancelled = false
@@ -304,22 +304,65 @@ const factory: ToolFactory = (host) => {
     if (!file) throw new BridgeError('NOT_OPENED', 'no video opened')
     if (running) throw new BridgeError('BUSY', 'already running')
     cancelled = false
+    try {
+      const only = sound === 'only'
+      const trimmed = end - start
+      const tb = targetMB != null && !only ? targetBytes(targetMB) : null
+      const audioOn = hasAudio && sound !== 'mute'
+      const steps = tb != null ? shrinkSteps(vw, vh, maxShort) : [maxShort]
+      let bitrate = tb != null && needsBitrateCap(file.size, duration, trimmed, tb) ? computeVideoBitrate({ targetBytes: tb, durationSec: trimmed, hasAudio: audioOn }) : undefined
+      let best: Blob | null = null
+      let used: number | null = null // 목표에 맞추려고 줄인 짧은 변
+      status = ''
+      // 브라우저의 영상 압축기는 비트레이트를 지키지 않을 때가 있다. 목표를 넘으면 화질을, 그래도 넘으면 화면 크기를 줄여 다시 만든다
+      for (let i = 0, lowered = false; ;) {
+        const last = i === steps.length - 1
+        const r = await encodeOnce(steps[i], bitrate, tb, last)
+        if (r.blob && (!best || r.blob.size < best.size)) { best = r.blob; used = i > 0 ? steps[i] : null }
+        if (tb == null || (r.blob && r.blob.size <= tb)) break
+        const full = computeVideoBitrate({ targetBytes: tb, durationSec: trimmed, hasAudio: audioOn })
+        const low = lowered ? null : lowerBitrate(bitrate ?? full, r.estimate, tb)
+        if (low) { bitrate = low; lowered = true }
+        else if (!last) { i++; bitrate = full; lowered = false }
+        else break
+        status = t('vShrinking', { mb: targetMB!, size: low ? t('vShrinkMore') : t('vShrinkTo', { p: steps[i]! }) })
+      }
+      const out: Out = only ? 'm4a' : fmt
+      const over = tb != null && best!.size > tb
+      result = { blob: best!, fmt: out, ...(over ? { over } : {}) }
+      status = over ? t('vOverTarget', { mb: targetMB!, size: fmtBytes(best!.size) }) : used ? t('vShrunk', { mb: targetMB!, p: used }) : t('vDone')
+      host.toast(status)
+    } catch (e: any) {
+      if (cancelled || e?.name === 'ConversionCanceledError') { status = t('cancelled'); throw new BridgeError('CANCELLED', t('cancelled')) }
+      status = String(e?.message || e)
+      throw e instanceof BridgeError ? e : new BridgeError('CONVERT_FAILED', String(e?.message || e))
+    } finally {
+      running = null
+      shell.busy(false)
+      host.progress(null, '')
+      renderPanel()
+    }
+  }
+
+  /** 한 번 만든다. 목표(tb)를 넘을 것이 확실하면 끝까지 만들지 않고 blob 없이 예상 크기만 돌려준다 (마지막 시도는 끝까지 만든다) */
+  async function encodeOnce(short: number | null, bitrate: number | undefined, tb: number | null, last: boolean): Promise<{ blob: Blob | null; estimate: number }> {
+    const src = file!
     const mb = await import('mediabunny')
-    const input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS })
+    const input = new mb.Input({ source: new mb.BlobSource(src), formats: mb.ALL_FORMATS })
     let sink: BlobSink | null = null
+    let written = 0, done = 0, tooBig = false
     try {
       const trimmed = end - start
       const trimOpt = start > 0 || end < duration ? { start, end } : undefined
-      const sz = fitSize(vw, vh, maxShort)
-      const resize = maxShort && Math.min(vw, vh) > maxShort ? { width: sz.width, height: sz.height, fit: 'contain' as const } : {}
-      const tb = targetMB != null ? targetBytes(targetMB) : null
-      const bitrate = tb != null && needsBitrateCap(file.size, duration, trimmed, tb) ? computeVideoBitrate({ targetBytes: tb, durationSec: trimmed, hasAudio: hasAudio && sound !== 'mute' }) : undefined
+      const sz = fitSize(vw, vh, short)
+      const resize = short && Math.min(vw, vh) > short ? { width: sz.width, height: sz.height, fit: 'contain' as const } : {}
       const only = sound === 'only'
-      const big = !only && estimateBytes(file.size, duration, trimmed, tb) > BIG_OUTPUT
+      const big = !only && estimateBytes(src.size, duration, trimmed, tb) > BIG_OUTPUT
       if (big) sink = new BlobSink()
-      // 큰 mp4 는 앞에 목차 자리를 비워 두고 나중에 채운다(reserve): 메모리를 쓰지 않으면서 받는 쪽에서 바로 재생된다
+      // 큰 mp4 는 앞에 목차 자리를 비워 두고 나중에 채운다(reserve): 메모리를 쓰지 않으면서 받는 쪽에서 바로 재생된다.
+      // 목표 크기가 있을 때도 reserve 로 써야 만드는 중에 얼마나 커졌는지 알 수 있다
       const output = new mb.Output({
-        format: only || fmt === 'mp4' ? new mb.Mp4OutputFormat(big ? { fastStart: 'reserve' } : {}) : new mb.WebMOutputFormat(),
+        format: only || fmt === 'mp4' ? new mb.Mp4OutputFormat(big || tb != null ? { fastStart: 'reserve' } : {}) : new mb.WebMOutputFormat(),
         target: sink ? new mb.StreamTarget(sink.writable(), { chunked: true, chunkSize: 16 * 1024 * 1024 }) : new mb.BufferTarget(),
       })
       const conversion = await mb.Conversion.init({
@@ -334,36 +377,38 @@ const factory: ToolFactory = (host) => {
         showWarnings: false,
       })
       if (!conversion.isValid || !conversion.utilizedTracks.some((tr: any) => (only ? tr.isAudioTrack() : tr.isVideoTrack()))) throw new BridgeError('UNSUPPORTED_CODEC', t('vCodecUnsupported'))
+      if (cancelled) throw new BridgeError('CANCELLED', t('cancelled'))
       running = conversion
-      status = ''
       renderPanel()
       shell.busy(true)
+      const check = () => {
+        if (tb == null || last || tooBig || !willOverflow(written, done, tb)) return
+        tooBig = true
+        void conversion.cancel()
+      }
+      if (tb != null) output.target.on('write', ({ end: at }) => { written = Math.max(written, at); check() })
       conversion.onProgress = (p: number) => {
+        done = p
         const pct = Math.round(p * 100)
         prog?.set(pct)
-        host.progress(pct, t('working'))
+        host.progress(pct, status || t('working'))
+        check()
       }
-      await conversion.execute()
+      try { await conversion.execute() } catch (e) {
+        if (tooBig && !cancelled) return { blob: null, estimate: written / Math.max(0.01, done) }
+        throw e
+      }
+      if (tooBig) return { blob: null, estimate: written / Math.max(0.01, done) }
       const buf = sink ? null : (output.target as any).buffer as ArrayBuffer | null
-      const out: Out = only ? 'm4a' : fmt
-      const blob = sink ? sink.toBlob(MIME[out]) : buf && new Blob([buf], { type: MIME[out] })
+      const type = MIME[only ? 'm4a' : fmt]
+      const blob = sink ? sink.toBlob(type) : buf && new Blob([buf], { type })
       if (!blob?.size) throw new BridgeError('ENCODE_FAILED', 'no output')
       // 디스크가 모자라면 Blob 은 만들 때가 아니라 읽을 때 실패한다. 저장했다고 알리기 전에 끝을 읽어 본다
       if (sink) await blob.slice(-1).arrayBuffer().catch(() => { throw new BridgeError('NO_SPACE', 'blob storage full') })
-      result = { blob, fmt: out }
-      status = t('vDone')
-      host.toast(t('vDone'))
-    } catch (e: any) {
-      if (cancelled || e?.name === 'ConversionCanceledError') { status = t('cancelled'); throw new BridgeError('CANCELLED', t('cancelled')) }
-      status = String(e?.message || e)
-      throw e instanceof BridgeError ? e : new BridgeError('CONVERT_FAILED', String(e?.message || e))
+      return { blob, estimate: blob.size }
     } finally {
-      running = null
       sink?.clear()
-      shell.busy(false)
-      host.progress(null, '')
       input.dispose()
-      renderPanel()
     }
   }
 
@@ -371,7 +416,11 @@ const factory: ToolFactory = (host) => {
   async function makeAndSave(via: 'button' | 'key' = 'button') {
     if (running) return
     try {
-      if (!result) await convert()
+      if (!result) {
+        await convert()
+        // 고른 크기에 못 맞췄으면 말없이 올리지 않는다. 안내를 보고 한 번 더 누르면 그대로 쓴다
+        if ((result as { over?: boolean } | null)?.over) return
+      }
     } catch { return }
     const r = result
     if (!r) return
@@ -460,7 +509,10 @@ const factory: ToolFactory = (host) => {
     async export(format?: string, asBlob = false): Promise<ExportResult> {
       if (format === 'pdf') throw new BridgeError('UNSUPPORTED', 'pdf export is not supported for video')
       if (!file) throw new BridgeError('NOT_OPENED', 'no video opened')
-      if (!result) await convert()
+      if (!result) {
+        await convert()
+        if (result!.over) throw new BridgeError('OVER_TARGET', status)
+      }
       const r = result!
       const base = name.replace(/\.[^.]+$/, '') || 'video'
       const meta = { ext: r.fmt, mime: MIME[r.fmt], name: `${base}.${r.fmt}` }

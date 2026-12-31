@@ -79,3 +79,32 @@ export function remapIndex(sel: number, from: number, to: number): number {
   if (from > to && sel >= to && sel < from) return sel + 1
   return sel
 }
+
+/** 찾은 윤곽의 넓이가 네 모서리 사각형을 거의 채우는지. 사진 끝에 걸려 끊긴 윤곽이나 ㄱ자 모양은 여기서 걸러진다 */
+export function fillsQuad(contourArea: number, q: Quad): boolean {
+  const a = quadArea(q)
+  return a > 0 && contourArea / a >= 0.85 && contourArea / a <= 1.15
+}
+
+/** 종이로 볼 만한 모양인지: 마주 보는 변의 길이가 비슷하고(원근은 허용) 각이 너무 뾰족하지 않다 */
+export function paperShaped(q: Quad): boolean {
+  const p = [q.tl, q.tr, q.br, q.bl]
+  const side = p.map((a, i) => d(a, p[(i + 1) % 4]))
+  const like = (a: number, b: number) => Math.min(a, b) >= Math.max(a, b) * 0.4
+  if (!like(side[0], side[2]) || !like(side[1], side[3])) return false
+  return p.every((c, i) => {
+    const a = p[(i + 3) % 4], b = p[(i + 1) % 4]
+    const cos = ((a.x - c.x) * (b.x - c.x) + (a.y - c.y) * (b.y - c.y)) / (d(a, c) * d(b, c) || 1)
+    return Math.abs(cos) <= 0.77 // 약 40°~140°
+  })
+}
+
+/** 점이 (볼록한) 사각형 안에 있는지. pad 만큼 바깥도 안으로 본다 */
+export function insideQuad(x: number, y: number, q: Quad, pad = 0): boolean {
+  const p = [q.tl, q.tr, q.br, q.bl] // 화면 좌표에서 시계 방향
+  for (let i = 0; i < 4; i++) {
+    const a = p[i], b = p[(i + 1) % 4]
+    if (((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)) / (d(a, b) || 1) < -pad) return false
+  }
+  return true
+}

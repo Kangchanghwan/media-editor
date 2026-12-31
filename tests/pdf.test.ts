@@ -58,3 +58,25 @@ describe('쪽 띠', () => {
     expect(remapIndex(3, 0, 2)).toBe(3)
   })
 })
+
+import { fillsQuad, insideQuad, paperShaped } from '../src/lib/pdfLayout'
+
+describe('종이 모서리 검사', () => {
+  const page = { tl: { x: 40, y: 40 }, tr: { x: 600, y: 42 }, br: { x: 600, y: 800 }, bl: { x: 42, y: 800 } }
+  it('반듯한 종이와 원근이 있는 종이는 받는다', () => {
+    expect(paperShaped(page)).toBe(true)
+    expect(paperShaped({ tl: { x: 150, y: 100 }, tr: { x: 450, y: 100 }, br: { x: 580, y: 700 }, bl: { x: 20, y: 700 } })).toBe(true)
+  })
+  it('한 모서리가 무너진 삼각형 모양은 거른다 (빈 PDF 의 원인)', () => {
+    expect(paperShaped({ tl: { x: 40, y: 40 }, tr: { x: 600, y: 42 }, br: { x: 60, y: 780 }, bl: { x: 42, y: 800 } })).toBe(false)
+  })
+  it('끊긴 윤곽(넓이가 거의 없음)은 거른다', () => {
+    expect(fillsQuad(quadArea(page) * 0.97, page)).toBe(true)
+    expect(fillsQuad(quadArea(page) * 0.05, page)).toBe(false)
+  })
+  it('사각형 안팎을 가른다', () => {
+    expect(insideQuad(300, 300, page)).toBe(true)
+    expect(insideQuad(10, 300, page)).toBe(false)
+    expect(insideQuad(38, 300, page, 6)).toBe(true)
+  })
+})
